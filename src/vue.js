@@ -11,8 +11,8 @@
 import { defineComponent, h, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { VdFlowchart as VdFlowchartCore } from './core.js';
 
-// `ready` is forwarded from the core editor (fires post-layout) like the rest.
-const FORWARDED_EVENTS = ['change', 'select', 'viewport', 'connect', 'ready'];
+// `ready` and `history` are forwarded from the core editor like the rest.
+const FORWARDED_EVENTS = ['change', 'select', 'viewport', 'connect', 'ready', 'history'];
 // Props passed to the core on creation and through updateOptions() after.
 const EDITOR_OPTION_KEYS = [
   'readonly',

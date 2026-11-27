@@ -348,4 +348,118 @@ describe('v1.6.0 — edge stroke styles, node locking, clipboard, and SVG export
   it('exposes VdFlowchart Vue component alongside VdFlowchartCore', () => {
     expect(VdFlowchart).toBeTruthy();
   });
+
+  it('refuses to overwrite clipboard when cutting a locked node and cuts only unlocked nodes in mixed selection', () => {
+    const editor = createEditor({
+      data: {
+        nodes: [
+          { id: 'a', type: 'rounded-rect', x: 0, y: 0, text: 'Alpha', locked: true },
+          { id: 'b', type: 'rounded-rect', x: 200, y: 0, text: 'Beta' },
+        ],
+        edges: [],
+      },
+    });
+
+    editor.selectNode('a');
+    expect(editor.cutSelection()).toBe(false);
+    expect(editor.pasteSelection()).toBeNull();
+    expect(editor.toJSON().nodes).toHaveLength(2);
+
+    // Mixed selection: only unlocked 'b' is copied and deleted
+    editor.selectNodes(['a', 'b']);
+    expect(editor.cutSelection()).toBe(true);
+    expect(editor.toJSON().nodes.map((n) => n.id)).toEqual(['a']);
+    const pasted = editor.pasteSelection();
+    const pastedTexts = Array.isArray(pasted)
+      ? pasted.map((n) => n.text)
+      : pasted
+        ? [pasted.text]
+        : [];
+    expect(pastedTexts).toEqual(['Beta']);
+  });
+
+  it('respects a locked middle node actual position during distributeNodes', () => {
+    const editor = createEditor({
+      data: {
+        nodes: [
+          { id: 'a', type: 'rect', x: 0, y: 0, width: 60, height: 40, text: 'A' },
+          { id: 'b', type: 'rect', x: 200, y: 0, width: 60, height: 40, text: 'B', locked: true },
+          { id: 'c', type: 'rect', x: 220, y: 0, width: 60, height: 40, text: 'C' },
+          { id: 'd', type: 'rect', x: 500, y: 0, width: 60, height: 40, text: 'D' },
+        ],
+        edges: [],
+      },
+    });
+
+    editor.distributeNodes('horizontal', ['a', 'b', 'c', 'd']);
+    const byId = Object.fromEntries(editor.toJSON().nodes.map((n) => [n.id, n]));
+    expect(byId.b.x).toBe(200);
+    // 'c' must be placed strictly after locked 'b' (x >= 200 + 60) with no overlap
+    expect(byId.c.x).toBeGreaterThanOrEqual(byId.b.x + byId.b.width);
+  });
+
+  it('resolves dark theme palette and inlines animated edge keyframes in exportSvg', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    try {
+      const editor = createEditor({
+        data: {
+          nodes: [
+            { id: 'a', type: 'rounded-rect', x: 40, y: 60, text: 'Alpha', color: 'primary' },
+            { id: 'b', type: 'rounded-rect', x: 280, y: 60, text: 'Beta' },
+          ],
+          edges: [{ id: 'e1', from: 'a', to: 'b', color: 'primary', strokeStyle: 'animated' }],
+        },
+      });
+
+      const svg = editor.exportSvg({ padding: 20, background: 'theme' });
+      expect(svg).toContain('fill="#0f172a"');
+      expect(svg).toContain('fill="#1e3a8a"');
+      expect(svg).not.toContain('fill="#ffffff"');
+      expect(svg).toContain('@keyframes vd-flowchart-edge-flow');
+      expect(svg).toContain('prefers-reduced-motion: reduce');
+    } finally {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  });
+
+  it('reverts uncommitted drag geometry when readonly is enabled mid-drag', () => {
+    const editor = createEditor({
+      data: {
+        nodes: [{ id: 'a', type: 'rect', x: 100, y: 100, width: 120, height: 60, text: 'DragMe' }],
+        edges: [],
+      },
+    });
+
+    const node = editor.findNode('a');
+    editor.interaction = {
+      kind: 'drag-node',
+      nodeIds: ['a'],
+      origins: new Map([['a', { x: 100, y: 100 }]]),
+      moved: true,
+      pointerId: 1,
+    };
+    node.x = 240;
+    node.y = 180;
+
+    editor.updateOptions({ readonly: true });
+    expect(editor.interaction).toBeNull();
+    expect(editor.findNode('a').x).toBe(100);
+    expect(editor.findNode('a').y).toBe(100);
+    expect(editor.canUndo()).toBe(false);
+  });
+
+  it('rounds loaded node and viewport coordinates to 2 decimal places', () => {
+    const editor = createEditor({
+      data: {
+        viewport: { x: 10.12345, y: -20.98765, scale: 1 },
+        nodes: [{ id: 'a', type: 'rect', x: 12.3456, y: 78.9012, width: 120.456, height: 60.789 }],
+        edges: [],
+      },
+    });
+    const doc = editor.toJSON();
+    expect(doc.viewport.x).toBe(10.12);
+    expect(doc.viewport.y).toBe(-20.99);
+    expect(doc.nodes[0].x).toBe(12.35);
+    expect(doc.nodes[0].y).toBe(78.9);
+  });
 });

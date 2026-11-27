@@ -2,6 +2,18 @@
 
 All notable changes to `@vanduo-oss/vd3-flowchart` are documented here.
 
+## 1.6.1 — Unreleased
+
+### Added
+
+- **Vue `@history` event forwarding** — `VdFlowchart` now forwards core `history` events in `FORWARDED_EVENTS` and `VdFlowchartEmits`.
+
+### Fixed
+
+- **Locked node `cutSelection()` and `distributeNodes()`** — cutting locked nodes no longer overwrites the clipboard (and mixed selections cut only unlocked nodes); distributing nodes respects locked middle nodes' actual coordinates instead of advancing on phantom slots.
+- **Dark-theme and animated `exportSvg()`** — `exportSvg({ background: 'theme' })` now resolves live computed theme surface and `--vd-flowchart-palette-*` variables (with dark fallbacks when dark mode is active), and inlines `@keyframes vd-flowchart-edge-flow` plus `prefers-reduced-motion` when animated edges are present.
+- **Mid-drag `readonly` teardown, load rounding & cleanup** — switching to `readonly: true` mid-drag cleanly reverts uncommitted in-flight geometry and releases pointer capture; `normalizeNode` and `normalizeViewport` round coordinates to 2 decimal places; `destroy()` removes the delete button listener and cancels any pending readiness `requestAnimationFrame`.
+
 ## 1.6.0 — 2026-11-08
 
 ### Added

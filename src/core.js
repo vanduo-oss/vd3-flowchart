@@ -133,7 +133,7 @@ const EDGE_STROKE_PRESETS = [
   { id: 'bold', label: 'Bold', width: 3.5 },
 ];
 
-export const VD_FLOWCHART_VERSION = '1.6.0';
+export const VD_FLOWCHART_VERSION = '1.6.1';
 /** Serialized schema version; change only when the document format changes. */
 export const FLOWCHART_DOCUMENT_VERSION = '1.3.0';
 export const FLOWCHART_NODE_TYPES = [
@@ -196,6 +196,20 @@ const FLOWCHART_COLOR_PRESET_FALLBACKS = {
   orange: { fill: '#ffedd5', stroke: '#ea580c', text: '#7c2d12', edge: '#ea580c' },
   pink: { fill: '#fce7f3', stroke: '#db2777', text: '#831843', edge: '#db2777' },
   neutral: { fill: '#f1f5f9', stroke: '#64748b', text: '#1e293b', edge: '#64748b' },
+};
+
+const FLOWCHART_COLOR_PRESET_DARK_FALLBACKS = {
+  primary: { fill: '#1e3a8a', stroke: '#60a5fa', text: '#dbeafe', edge: '#60a5fa' },
+  secondary: { fill: '#312e81', stroke: '#818cf8', text: '#e0e7ff', edge: '#818cf8' },
+  success: { fill: '#14532d', stroke: '#4ade80', text: '#dcfce7', edge: '#4ade80' },
+  warning: { fill: '#78350f', stroke: '#fbbf24', text: '#fef3c7', edge: '#fbbf24' },
+  danger: { fill: '#7f1d1d', stroke: '#f87171', text: '#fee2e2', edge: '#f87171' },
+  info: { fill: '#0c4a6e', stroke: '#38bdf8', text: '#e0f2fe', edge: '#38bdf8' },
+  violet: { fill: '#581c87', stroke: '#c084fc', text: '#f3e8ff', edge: '#c084fc' },
+  teal: { fill: '#134e4a', stroke: '#2dd4bf', text: '#ccfbf1', edge: '#2dd4bf' },
+  orange: { fill: '#7c2d12', stroke: '#fb923c', text: '#ffedd5', edge: '#fb923c' },
+  pink: { fill: '#831843', stroke: '#f472b6', text: '#fce7f3', edge: '#f472b6' },
+  neutral: { fill: '#1e293b', stroke: '#94a3b8', text: '#f1f5f9', edge: '#94a3b8' },
 };
 
 const FLOWCHART_EDGE_STROKE_STYLE_LABELS = {
@@ -542,8 +556,8 @@ function normalizeViewport(viewport, scaleBounds) {
   const min = scaleBounds?.min ?? DEFAULT_MIN_SCALE;
   const max = scaleBounds?.max ?? DEFAULT_MAX_SCALE;
   return {
-    x: toFiniteNumber(viewport?.x, 0),
-    y: toFiniteNumber(viewport?.y, 0),
+    x: formatNumber(toFiniteNumber(viewport?.x, 0)),
+    y: formatNumber(toFiniteNumber(viewport?.y, 0)),
     scale: clamp(formatScale(toFiniteNumber(viewport?.scale, 1)), min, max),
   };
 }
@@ -555,10 +569,10 @@ function normalizeNode(rawNode, index, usedIds, sizeBounds) {
   const node = {
     id: ensureUniqueId(rawNode?.id, 'node', usedIds),
     type,
-    x: toFiniteNumber(rawNode?.x, index * 28),
-    y: toFiniteNumber(rawNode?.y, index * 18),
-    width: clampNodeWidth(type, rawNode?.width, spec.width, sizeBounds),
-    height: clampNodeHeight(type, rawNode?.height, spec.height, sizeBounds),
+    x: formatNumber(toFiniteNumber(rawNode?.x, index * 28)),
+    y: formatNumber(toFiniteNumber(rawNode?.y, index * 18)),
+    width: formatNumber(clampNodeWidth(type, rawNode?.width, spec.width, sizeBounds)),
+    height: formatNumber(clampNodeHeight(type, rawNode?.height, spec.height, sizeBounds)),
     text: rawNode?.text == null ? spec.text : String(rawNode.text),
     data: isPlainObject(rawNode?.data) ? deepClone(rawNode.data) : {},
   };
@@ -1819,11 +1833,19 @@ export class VdFlowchart {
       // Fallback for environments without ResizeObserver (or a host that is
       // measurable on the next frame). If the host never gets a size, ready
       // simply never fires — which is correct.
-      const raf =
-        typeof requestAnimationFrame === 'function'
-          ? requestAnimationFrame
-          : (cb) => setTimeout(cb, 16);
-      raf(() => tryEmit());
+      if (typeof requestAnimationFrame === 'function') {
+        this.readyFrameIsTimeout = false;
+        this.readyFrame = requestAnimationFrame(() => {
+          this.readyFrame = 0;
+          tryEmit();
+        });
+      } else {
+        this.readyFrameIsTimeout = true;
+        this.readyFrame = setTimeout(() => {
+          this.readyFrame = 0;
+          tryEmit();
+        }, 16);
+      }
     };
 
     if (typeof queueMicrotask === 'function') {
@@ -2243,10 +2265,11 @@ export class VdFlowchart {
   }
 
   bindEvents() {
+    this.handleDeleteClick = () => this.deleteSelection();
     this.toolbar.addEventListener('click', this.handleToolbarClick);
     this.arrangeSelect.addEventListener('change', this.handleArrangeChange);
     this.paletteGrid.addEventListener('click', this.handlePaletteClick);
-    this.deleteButton.addEventListener('click', () => this.deleteSelection());
+    this.deleteButton.addEventListener('click', this.handleDeleteClick);
     this.selectionFields.addEventListener('input', this.handleSelectionFieldInput);
     this.selectionFields.addEventListener('change', this.handleSelectionFieldChange);
     this.selectionFields.addEventListener('click', this.handleSelectionActionClick);
@@ -2269,6 +2292,14 @@ export class VdFlowchart {
     this.toolbar.removeEventListener('click', this.handleToolbarClick);
     this.arrangeSelect.removeEventListener('change', this.handleArrangeChange);
     this.paletteGrid.removeEventListener('click', this.handlePaletteClick);
+    if (this.handleDeleteClick) {
+      this.deleteButton.removeEventListener('click', this.handleDeleteClick);
+      this.handleDeleteClick = null;
+    }
+    if (this.handleDeleteClick) {
+      this.deleteButton.removeEventListener('click', this.handleDeleteClick);
+      this.handleDeleteClick = null;
+    }
     this.selectionFields.removeEventListener('input', this.handleSelectionFieldInput);
     this.selectionFields.removeEventListener('change', this.handleSelectionFieldChange);
     this.selectionFields.removeEventListener('click', this.handleSelectionActionClick);
@@ -3211,6 +3242,25 @@ export class VdFlowchart {
   }
 
   cutSelection() {
+    if (!this.selection || this.readonly) return false;
+    if (this.hasMultiSelection()) {
+      const unlockedIds = this.getSelectedNodeIds().filter((id) => {
+        const node = this.findNode(id);
+        return node && !node.locked;
+      });
+      if (!unlockedIds.length) return false;
+      const unlockedSet = new Set(unlockedIds);
+      const nodes = unlockedIds.map((id) => deepClone(this.findNode(id)));
+      const edges = this.documentData.edges
+        .filter((edge) => unlockedSet.has(edge.from.nodeId) && unlockedSet.has(edge.to.nodeId))
+        .map((edge) => deepClone(edge));
+      this.clipboard = { kind: 'nodes', data: { nodes, edges } };
+      return this.deleteSelection();
+    }
+    if (this.selection.kind === 'node') {
+      const node = this.findNode(this.selection.id);
+      if (!node || node.locked) return false;
+    }
     if (!this.copySelection()) return false;
     return this.deleteSelection();
   }
@@ -6731,7 +6781,11 @@ export class VdFlowchart {
       const gap = Math.max(0, (totalSpan - totalSize) / (sorted.length - 1));
       let cursor = first.x;
       sorted.forEach((node, index) => {
-        if (index > 0 && index < sorted.length - 1 && !node.locked) {
+        if (index > 0 && index < sorted.length - 1) {
+          if (node.locked) {
+            cursor = node.x + node.width + gap;
+            return;
+          }
           const nextX = formatNumber(cursor);
           if (nextX !== node.x) {
             node.x = nextX;
@@ -6746,7 +6800,11 @@ export class VdFlowchart {
       const gap = Math.max(0, (totalSpan - totalSize) / (sorted.length - 1));
       let cursor = first.y;
       sorted.forEach((node, index) => {
-        if (index > 0 && index < sorted.length - 1 && !node.locked) {
+        if (index > 0 && index < sorted.length - 1) {
+          if (node.locked) {
+            cursor = node.y + node.height + gap;
+            return;
+          }
           const nextY = formatNumber(cursor);
           if (nextY !== node.y) {
             node.y = nextY;
@@ -6840,16 +6898,70 @@ export class VdFlowchart {
       class: 'vd-flowchart-export',
     });
 
+    const isDarkTheme = (() => {
+      const explicitTheme =
+        this.element?.closest?.('[data-theme]')?.getAttribute('data-theme') ||
+        document.documentElement?.getAttribute('data-theme');
+      if (explicitTheme === 'dark') return true;
+      if (explicitTheme === 'light') return false;
+      return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
+    })();
+    const presetFallbacks = isDarkTheme
+      ? FLOWCHART_COLOR_PRESET_DARK_FALLBACKS
+      : FLOWCHART_COLOR_PRESET_FALLBACKS;
+    const computedStyle =
+      typeof window.getComputedStyle === 'function'
+        ? window.getComputedStyle(this.root || this.element)
+        : null;
+    const readCssVar = (name, fallback) => {
+      const val = computedStyle?.getPropertyValue(name)?.trim();
+      return val && !val.includes('var(') ? val : fallback;
+    };
+    const defaultSurface = readCssVar(
+      '--vd-flowchart-surface',
+      readCssVar('--vd-bg-primary', isDarkTheme ? '#0f172a' : '#ffffff'),
+    );
+    const defaultNodeFill = readCssVar(
+      '--vd-flowchart-node-fill',
+      isDarkTheme ? '#1e293b' : '#ffffff',
+    );
+    const defaultNodeStroke = readCssVar(
+      '--vd-flowchart-node-stroke',
+      isDarkTheme ? '#94a3b8' : '#475569',
+    );
+    const defaultNodeText = readCssVar(
+      '--vd-flowchart-node-text',
+      isDarkTheme ? '#f1f5f9' : '#0f172a',
+    );
+    const defaultEdgeStroke = readCssVar(
+      '--vd-flowchart-edge-stroke',
+      isDarkTheme ? '#94a3b8' : '#475569',
+    );
+    const resolvePresetColor = (presetName, slot) => {
+      const fallback = presetFallbacks[presetName]?.[slot];
+      if (!fallback) return null;
+      return readCssVar(`--vd-flowchart-palette-${presetName}-${slot}`, fallback);
+    };
+    const hasAnimatedEdge = this.documentData.edges.some((edge) => edge.strokeStyle === 'animated');
+
     const styleEl = svgEl('style');
-    styleEl.textContent = [
+    const styleRules = [
       '.vd-flowchart-export { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }',
-      '.vd-flowchart-node-shape { fill: #ffffff; stroke: #475569; stroke-width: 2px; }',
+      `.vd-flowchart-node-shape { fill: ${defaultNodeFill}; stroke: ${defaultNodeStroke}; stroke-width: 2px; }`,
       '.vd-flowchart-node--textbox .vd-flowchart-node-shape { stroke-dasharray: 6 4; }',
-      '.vd-flowchart-node--junction .vd-flowchart-node-shape { fill: #2563eb; stroke: #ffffff; }',
-      '.vd-flowchart-node-text { fill: #0f172a; font-size: 14px; font-weight: 600; dominant-baseline: middle; text-anchor: middle; }',
-      '.vd-flowchart-edge-path { fill: none; stroke: #475569; stroke-linecap: round; stroke-linejoin: round; }',
-      '.vd-flowchart-edge-label { fill: #0f172a; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: #ffffff; stroke-width: 5px; }',
-    ].join('\n');
+      `.vd-flowchart-node--junction .vd-flowchart-node-shape { fill: #2563eb; stroke: ${defaultNodeFill}; }`,
+      `.vd-flowchart-node-text { fill: ${defaultNodeText}; font-size: 14px; font-weight: 600; dominant-baseline: middle; text-anchor: middle; }`,
+      `.vd-flowchart-edge-path { fill: none; stroke: ${defaultEdgeStroke}; stroke-linecap: round; stroke-linejoin: round; }`,
+      `.vd-flowchart-edge-label { fill: ${defaultNodeText}; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: ${defaultSurface}; stroke-width: 5px; }`,
+    ];
+    if (hasAnimatedEdge) {
+      styleRules.push(
+        '@keyframes vd-flowchart-edge-flow { to { stroke-dashoffset: -26; } }',
+        '.vd-flowchart-edge.is-stroke-animated .vd-flowchart-edge-path { animation: vd-flowchart-edge-flow 900ms linear infinite; }',
+        '@media (prefers-reduced-motion: reduce) { .vd-flowchart-edge.is-stroke-animated .vd-flowchart-edge-path { animation: none; } }',
+      );
+    }
+    styleEl.textContent = styleRules.join('\n');
     exportRoot.appendChild(styleEl);
 
     if (this.markerDefs) {
@@ -6858,13 +6970,13 @@ export class VdFlowchart {
         const fill = shape.getAttribute('fill') || '';
         const preset = fill.match(/--vd-flowchart-palette-([a-z]+)-edge/);
         if (preset) {
-          const fallback = FLOWCHART_COLOR_PRESET_FALLBACKS[preset[1]]?.edge;
-          if (fallback) {
-            shape.setAttribute('fill', fallback);
+          const resolved = resolvePresetColor(preset[1], 'edge');
+          if (resolved) {
+            shape.setAttribute('fill', resolved);
             return;
           }
         }
-        if (fill.includes('var(')) shape.setAttribute('fill', '#475569');
+        if (fill.includes('var(')) shape.setAttribute('fill', defaultEdgeStroke);
       });
       exportRoot.appendChild(defsClone);
     }
@@ -6876,8 +6988,8 @@ export class VdFlowchart {
     ) {
       const bgColor =
         options.background.trim() === 'theme'
-          ? '#ffffff'
-          : sanitizeCssColor(options.background.trim()) || '#ffffff';
+          ? defaultSurface
+          : sanitizeCssColor(options.background.trim()) || defaultSurface;
       exportRoot.appendChild(
         svgEl('rect', {
           x: viewX,
@@ -6901,8 +7013,8 @@ export class VdFlowchart {
       const pathEl = edgeGroup.querySelector('.vd-flowchart-edge-path');
       if (edge && pathEl) {
         const stroke = edge.color
-          ? FLOWCHART_COLOR_PRESET_FALLBACKS[edge.color]?.edge || edge.color
-          : '#475569';
+          ? resolvePresetColor(edge.color, 'edge') || edge.color
+          : defaultEdgeStroke;
         pathEl.setAttribute('stroke', stroke);
         pathEl.style.stroke = stroke;
       }
@@ -6921,19 +7033,23 @@ export class VdFlowchart {
       if (!node) return;
       const shapeEl = nodeGroup.querySelector('.vd-flowchart-node-shape');
       const labelEl = nodeGroup.querySelector('.vd-flowchart-node-text');
-      const presetColors = node.color ? FLOWCHART_COLOR_PRESET_FALLBACKS[node.color] : null;
+      const presetFill = node.color ? resolvePresetColor(node.color, 'fill') : null;
+      const presetStroke = node.color ? resolvePresetColor(node.color, 'stroke') : null;
+      const presetText = node.color ? resolvePresetColor(node.color, 'text') : null;
       if (shapeEl) {
         const fill =
-          node.fill || presetColors?.fill || (node.type === 'junction' ? '#2563eb' : '#ffffff');
+          node.fill || presetFill || (node.type === 'junction' ? '#2563eb' : defaultNodeFill);
         const stroke =
-          node.stroke || presetColors?.stroke || (node.type === 'junction' ? '#ffffff' : '#475569');
+          node.stroke ||
+          presetStroke ||
+          (node.type === 'junction' ? defaultNodeFill : defaultNodeStroke);
         shapeEl.setAttribute('fill', fill);
         shapeEl.setAttribute('stroke', stroke);
         shapeEl.style.fill = fill;
         shapeEl.style.stroke = stroke;
       }
       if (labelEl) {
-        const textColor = node.textColor || presetColors?.text || '#0f172a';
+        const textColor = node.textColor || presetText || defaultNodeText;
         labelEl.setAttribute('fill', textColor);
         labelEl.style.fill = textColor;
       }
@@ -7101,7 +7217,39 @@ export class VdFlowchart {
     if ('readonly' in options) {
       if (options.readonly && !this.readonly) {
         this.stopTextEdit({ commit: true });
-        this.interaction = null;
+        if (this.interaction) {
+          const active = this.interaction;
+          if (active.kind === 'drag-node' && active.origins) {
+            active.origins.forEach((origin, id) => {
+              const node = this.findNode(id);
+              if (node) {
+                node.x = origin.x;
+                node.y = origin.y;
+              }
+            });
+          } else if (active.kind === 'resize-node' && active.original) {
+            const node = this.findNode(active.nodeId);
+            if (node) {
+              node.x = active.original.x;
+              node.y = active.original.y;
+              node.width = active.original.width;
+              node.height = active.original.height;
+            }
+          }
+          if (
+            active.pointerId != null &&
+            typeof this.canvasEl?.releasePointerCapture === 'function'
+          ) {
+            try {
+              this.canvasEl.releasePointerCapture(active.pointerId);
+            } catch {
+              // Ignore if capture was not held.
+            }
+          }
+          this.renderGuides([]);
+          this.interaction = null;
+          this.render({ inspector: false, json: false });
+        }
         this.activeTool = null;
         this.reconnectEdgeId = null;
       }
@@ -7225,6 +7373,14 @@ export class VdFlowchart {
       cancelAnimationFrame(this.minimapFrame);
     }
     this.minimapFrame = 0;
+    if (this.readyFrame) {
+      if (this.readyFrameIsTimeout) {
+        clearTimeout(this.readyFrame);
+      } else if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this.readyFrame);
+      }
+      this.readyFrame = 0;
+    }
     this.activeTool = null;
     this.stopTextEdit({ commit: false });
     this.resizeObserver?.disconnect();

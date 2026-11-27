@@ -271,4 +271,25 @@ describe('VdFlowchart wrapper — deep zoom props', () => {
     (wrapper.vm as { fitNode: (id: string) => void }).fitNode(node.id);
     expect(core.documentData.viewport.scale).toBeGreaterThan(1);
   });
+
+  it('forwards history events and exposes 1.6 template-ref methods', async () => {
+    const wrapper = mountFlow({
+      data: {
+        nodes: [
+          { id: 'a', type: 'rect', x: 0, y: 0, text: 'A' },
+          { id: 'b', type: 'rect', x: 200, y: 80, text: 'B' },
+        ],
+        edges: [],
+      },
+    });
+    const vm = wrapper.vm as unknown as {
+      setNodeColor: (id: string, color: string) => unknown;
+      setNodeLocked: (id: string, locked: boolean) => boolean;
+      exportSvg: (opts?: Record<string, unknown>) => string;
+    };
+    vm.setNodeColor('a', 'primary');
+    vm.setNodeLocked('a', true);
+    expect(wrapper.emitted('history')?.length).toBeGreaterThan(0);
+    expect(vm.exportSvg({ background: 'theme' })).toContain('<svg');
+  });
 });
