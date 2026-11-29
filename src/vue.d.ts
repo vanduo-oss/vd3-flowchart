@@ -64,6 +64,7 @@ export interface VdFlowchartEmits {
   (event: 'viewport', payload: FlowchartViewportEvent): void;
   (event: 'connect', payload: FlowchartConnectEvent): void;
   (event: 'ready', instance: VdFlowchartCore): void;
+  (event: 'history', payload: { canUndo: boolean; canRedo: boolean }): void;
 }
 
 /** Methods exposed via a template ref. */

@@ -512,6 +512,22 @@ version `1.3.0`.
 #### Scenario: old fixture stays on 1.3.0
 
 - **GIVEN** the frozen `flowchart-doc-1.1.json` fixture
-- **WHEN** it is loaded by 1.5.0 and serialized
+- **WHEN** it is loaded by 1.6.1 and serialized
 - **THEN** `version` MUST be `'1.3.0'` and no package version MUST be written
   into the document
+
+### Requirement: coloring, layer ordering, align/distribute, stroke styles, locking, and SVG export
+
+The editor SHALL support `FLOWCHART_COLOR_PRESETS` (`setNodeColor`, `setEdgeColor`, `setSelectionColor`, `clearSelectionColor`), layer ordering (`bringToFront`, `bringForward`, `sendBackward`, `sendToBack`), multi-selection alignment and distribution (`alignNodes`, `distributeNodes`), edge stroke styles (`solid`, `dashed`, `dotted`, `animated`), node locking (`setNodeLocked`, `toggleNodeLocked`), and standalone SVG export (`exportSvg`).
+
+#### Scenario: locked node resists cut and anchors distribution
+
+- **GIVEN** a locked node in the selection
+- **WHEN** `cutSelection()` or `distributeNodes()` runs
+- **THEN** `cutSelection()` MUST NOT overwrite the clipboard when all selected nodes are locked (and MUST cut only unlocked nodes in mixed selections), and `distributeNodes()` MUST advance around a locked middle node's actual bounds
+
+#### Scenario: dark-theme and animated SVG export
+
+- **GIVEN** a diagram rendered under `[data-theme="dark"]` with a preset-colored node and an animated edge
+- **WHEN** `exportSvg({ background: 'theme' })` runs
+- **THEN** the exported SVG MUST resolve dark theme surface/palette colors and inline `@keyframes vd-flowchart-edge-flow` with a `prefers-reduced-motion` override
