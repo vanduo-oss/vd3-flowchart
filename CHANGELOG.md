@@ -2,7 +2,7 @@
 
 All notable changes to `@vanduo-oss/vd3-flowchart` are documented here.
 
-## 1.6.1 — Unreleased
+## 1.6.1 — 2026-11-29
 
 ### Added
 
