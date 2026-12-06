@@ -39,12 +39,12 @@ This repo is monitored with [Snyk](https://snyk.io/?utm_source=open-source&utm_m
 
 ## Exports
 
-| Export | Contents |
-| --- | --- |
-| `@vanduo-oss/vd3-flowchart` | `VdFlowchart`, `VdFlowchartCore`, layout, `FLOWCHART_*` (coloring, layer order, align/distribute, locking, `exportSvg`), `VD_FLOWCHART_VERSION`, `FLOWCHART_DOCUMENT_VERSION`, plugin API (`registerNodeType` / `registerEdgeRoute` / `registerLayout` / `registerTool`, `plugins` option/prop, `beforeChange` / `afterRender` / `beforeExport` middleware), migrators (`registerMigration`, `migrateDocument`, `load(data, { migrate: true })`), interop (`importMermaid` / `toMermaid` / `importDot`, `exportPng`, `print`) |
-| `@vanduo-oss/vd3-flowchart/bpmn` | BPMN stencil plugin (`installBpmn`, `bpmnPlugin`, `BPMN_NODE_TYPES`) and BPMN 2.0 XML subset (`fromBpmnXml`, `toBpmnXml`) — no dependencies |
-| `@vanduo-oss/vd3-flowchart/yjs` | Optional Yjs binding (`attachYjs`, `loadYjs`); `yjs` is an optional peer loaded via dynamic `import('yjs')` only |
-| `@vanduo-oss/vd3-flowchart/css` | Stylesheet (`dist/vd3-flowchart.css`) |
+| Export                           | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@vanduo-oss/vd3-flowchart`      | `VdFlowchart`, `VdFlowchartCore`, layout, `FLOWCHART_*` (coloring, layer order, align/distribute, locking, `exportSvg`), `VD_FLOWCHART_VERSION`, `FLOWCHART_DOCUMENT_VERSION`, plugin API (`registerNodeType` / `registerEdgeRoute` / `registerLayout` / `registerTool`, `plugins` option/prop, `beforeChange` / `afterRender` / `beforeExport` middleware), migrators (`registerMigration`, `migrateDocument`, `load(data, { migrate: true })`), interop (`importMermaid` / `toMermaid` / `importDot`, `exportPng`, `print`) |
+| `@vanduo-oss/vd3-flowchart/bpmn` | BPMN stencil plugin (`installBpmn`, `bpmnPlugin`, `BPMN_NODE_TYPES`) and BPMN 2.0 XML subset (`fromBpmnXml`, `toBpmnXml`) — no dependencies                                                                                                                                                                                                                                                                                                                                                                                   |
+| `@vanduo-oss/vd3-flowchart/yjs`  | Optional Yjs binding (`attachYjs`, `loadYjs`); `yjs` is an optional peer loaded via dynamic `import('yjs')` only                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `@vanduo-oss/vd3-flowchart/css`  | Stylesheet (`dist/vd3-flowchart.css`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## v2 features
 
@@ -103,7 +103,9 @@ registerNodeType({
   defaultSize: { width: 160, height: 100, text: 'Hex' },
   shape: (node) => ({
     tag: 'polygon',
-    attrs: { points: `${node.width / 2},0 ${node.width},${node.height / 2} ${node.width / 2},${node.height} 0,${node.height / 2}` },
+    attrs: {
+      points: `${node.width / 2},0 ${node.width},${node.height / 2} ${node.width / 2},${node.height} 0,${node.height / 2}`,
+    },
   }),
   ports: ['top', 'bottom'], // connectable handles
 });
@@ -112,12 +114,14 @@ registerLayout('force', (doc) => new Map(doc.nodes.map((n) => [n.id, { x: 0, y: 
 registerTool('stamp', { label: 'Stamp', onActivate: (editor) => editor.deselect() });
 
 // Install per editor (or pass the `plugins` prop to <VdFlowchart>):
-const plugin = { name: 'hex', install: (editor, api) => api.registerNodeType({ /* ... */ }) };
+const plugin = { name: 'hex', install: (editor, api) => api.registerNodeType({/* ... */}) };
 const editor = new VdFlowchartCore({ element: '#app', plugins: [plugin] });
 
 // Middleware: return false from beforeChange to cancel a mutation.
 editor.on('beforeChange', ({ reason }) => reason !== 'node:remove' || undefined);
-editor.on('afterRender', () => { /* scene re-rendered */ });
+editor.on('afterRender', () => {
+  /* scene re-rendered */
+});
 editor.on('beforeExport', (svgRoot) => svgRoot.setAttribute('data-brand', 'acme'));
 ```
 
@@ -137,6 +141,36 @@ editor.load(data, { migrate: true }); // runs the chain; unknown majors still th
 Default `load()` behavior is unchanged (`migrate: false` rejects unsupported
 versions before touching current work), and `toJSON()` still writes document
 version `1.3.0` byte-stably.
+
+## Performance
+
+Large graphs stay interactive through render-only viewport culling and batched
+renders; every read API (`toJSON()`, graph outline, minimap, keyboard, export)
+always sees the full graph:
+
+- **Viewport culling (render-only)** — nodes outside the padded viewport
+  (`CULL_PADDING = 64` screen px) are skipped by the SVG renderer via a uniform
+  grid spatial index; an edge renders when either endpoint is visible or its
+  bounding box (incl. waypoints) intersects the viewport. The index rebuilds
+  only on structural changes; culling re-runs per viewport change.
+  `exportSvg({ scope: 'viewport' })` crops the exported viewBox to the current
+  viewport; the default `scope: 'all'` always exports the full graph.
+- **rAF-batched renders** — mutations schedule one merged render per animation
+  frame (`scheduleRender`), with a synchronous fallback where no real frame loop
+  exists (jsdom/SSR). Hidden-node and outgoing-edge lookups are cached per
+  mutation epoch, and drag / waypoint / resize / connect frames update only the
+  affected elements in place.
+- **Off-main-thread layout** — pass `layoutInWorker: true` (or a worker URL) and
+  `layoutAsync(mode)` runs `tree` / `radial` / `grid` / `lane` layout in
+  `dist/layout-worker.js` (a single documented IIFE build entry) with automatic
+  fallback to the synchronous `layout()` / `computeLayout`.
+
+Measured on Apple M4 + Chromium (5-trial medians, `tests/e2e/perf.spec.ts`
+budgets in parentheses), 1k / 5k / 10k nodes: initial render+layout 30 / 144 /
+282 ms (900 / 1600 / 2500), label-edit commit 18 / 18 / 28 ms (60 / 90 / 120),
+pan frame 16.7 ms at every size (33), undo 4 / 16 / 48 ms (80 / 120 / 150).
+Gzip budgets are enforced by `scripts/check-size.mjs` in `pnpm release:check`
+(main entry ≤ 88 KiB, css ≤ 60 KiB, worker ≤ 12 KiB).
 
 ## Development
 

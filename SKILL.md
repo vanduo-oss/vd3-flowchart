@@ -57,25 +57,25 @@ describes the package release. Do not replace document versions with app version
 
 `keyboardShortcuts` defaults to `'mindmap'`. With the canvas focused:
 
-| Keys | Action |
-| --- | --- |
-| Arrow keys | Select the nearest node in that direction |
-| Shift+Arrow | Select a connection on that side (repeat to cycle) |
-| Enter, F2, or typing on a connection | Edit its label |
-| Cmd/Ctrl+A | Select all nodes |
-| Cmd/Ctrl+/ | Collapse or expand the branch |
-| Tab | Add a child node and edit it |
-| Enter / Shift+Enter | Add a sibling below / above and edit it |
-| F2, Space, or typing | Edit the label |
-| Enter / Tab while editing | Save / save and add a child (Shift+Enter: new line) |
-| Alt+Arrow (Shift for 1 px) | Nudge the node by one grid step |
-| Cmd/Ctrl+D | Duplicate the node |
-| Cmd/Ctrl + `]` / `[` (Shift for front/back) | Bring forward/front, send backward/back |
-| Cmd/Ctrl+L | Lock or unlock the selected node(s) |
-| Cmd/Ctrl + `=` / `-` / `0`, Shift+1 | Zoom in, out, 100%, fit |
-| Esc | Cancel editing, then the tool, then deselect |
-| Shift+Tab, or Esc then Tab | Leave the canvas |
-| `?` | Show all shortcuts |
+| Keys                                        | Action                                              |
+| ------------------------------------------- | --------------------------------------------------- |
+| Arrow keys                                  | Select the nearest node in that direction           |
+| Shift+Arrow                                 | Select a connection on that side (repeat to cycle)  |
+| Enter, F2, or typing on a connection        | Edit its label                                      |
+| Cmd/Ctrl+A                                  | Select all nodes                                    |
+| Cmd/Ctrl+/                                  | Collapse or expand the branch                       |
+| Tab                                         | Add a child node and edit it                        |
+| Enter / Shift+Enter                         | Add a sibling below / above and edit it             |
+| F2, Space, or typing                        | Edit the label                                      |
+| Enter / Tab while editing                   | Save / save and add a child (Shift+Enter: new line) |
+| Alt+Arrow (Shift for 1 px)                  | Nudge the node by one grid step                     |
+| Cmd/Ctrl+D                                  | Duplicate the node                                  |
+| Cmd/Ctrl + `]` / `[` (Shift for front/back) | Bring forward/front, send backward/back             |
+| Cmd/Ctrl+L                                  | Lock or unlock the selected node(s)                 |
+| Cmd/Ctrl + `=` / `-` / `0`, Shift+1         | Zoom in, out, 100%, fit                             |
+| Esc                                         | Cancel editing, then the tool, then deselect        |
+| Shift+Tab, or Esc then Tab                  | Leave the canvas                                    |
+| `?`                                         | Show all shortcuts                                  |
 
 `'basic'` keeps Tab for focus movement. Enter or F2 edits, and Ctrl/Cmd+Enter saves. A node plus its edge, and naming a just-inserted node, undo in one step. Shift+click, Shift+drag, and Cmd/Ctrl+A select several nodes (`select` lists them in `nodeIds`). Hover or select a node to show connection handles. Drag a handle to connect, or click it to add a node in that direction. Resize from the corner squares or a side. Drags snap to other nodes' edges and centres; hold Alt to bypass. Double-click a connection to edit its label. A collapsed branch shows a "+N" badge.
 
@@ -175,14 +175,38 @@ and size remain plain numbers.
 
 ## Observed interaction cost
 
-These are observations, not supported-size guarantees. Measured on a Mac mini
-(Apple M4, macOS 26) with Chromium at 1440×1000, two warmups and ten samples,
-including forced layout and excluding compositor paint. Graph label edit at
-25 / 100 / 250 / 500 nodes was about 2.9 / 11.2 / 29.9 / 57 ms. Undo+redo was
-about 3.6 / 14 / 34.5 / 69.8 ms. Tree/grid layout was about 2.9 / 11.1 / 28.4 /
-58.9 ms. Dragging a node (translate that SVG node and rebuild only incident
-edges) stayed under 1 ms. Raw JSON:
-`vd3-docs/reviews/2026-09-16/performance-results.json`.
+These are observations, not supported-size guarantees. v2 numbers measured on a
+Mac mini (Apple M4, macOS 27) with Chromium at 1280×720, five trials, median of
+`performance.now()` in-page (`tests/e2e/perf.spec.ts`, budgets in parentheses):
+at 1k / 5k / 10k nodes the initial render+layout took 30 / 144 / 282 ms
+(900 / 1600 / 2500), a label-edit commit 18 / 18 / 28 ms (60 / 90 / 120), a pan
+frame 16.7 ms at every size (33), and undo 4 / 16 / 48 ms (80 / 120 / 150).
+Older 1.6.1 numbers (M4, Chromium 1440×1000, ten samples): label edit at
+25 / 100 / 250 / 500 nodes was about 2.9 / 11.2 / 29.9 / 57 ms; undo+redo
+3.6 / 14 / 34.5 / 69.8 ms; tree/grid layout 2.9 / 11.1 / 28.4 / 58.9 ms; raw
+JSON in `vd3-docs/reviews/2026-09-16/performance-results.json`.
+
+What keeps large graphs fast (all additive, render-only where it touches the
+DOM — `toJSON()`, outline, minimap, keyboard and `exportSvg()` always cover the
+full graph, and default `toJSON()` output is byte-stable):
+
+- Viewport culling in the SVG renderer over a uniform-grid spatial index
+  (`CULL_PADDING = 64` screen px, rebuilt only on structural change); an edge
+  renders when an endpoint is visible or its bbox (incl. waypoints) intersects
+  the padded viewport. `exportSvg({ scope: 'viewport' })` crops the export;
+  default `scope: 'all'` is unchanged.
+- `scheduleRender()` batches mutations into one render per animation frame
+  (synchronous fallback without a real frame loop, e.g. jsdom), with
+  per-mutation-epoch caches for hidden nodes / outgoing edges / container ids,
+  and in-place incremental updates for drag, waypoint, resize and connect
+  frames. The JSON side panel is re-serialized once per epoch and written after
+  `afterRender` so the commit path does not pay for it.
+- `layoutInWorker: true` (or a URL) + `layoutAsync(mode)` run tree/radial/grid/
+  lane layout in `dist/layout-worker.js` (the single documented IIFE build
+  entry) with sync fallback; worker and sync positions are identical.
+- Gates: `tests/e2e/perf.spec.ts` budgets above and `scripts/check-size.mjs`
+  gzip budgets (main entry ≤ 88 KiB, css ≤ 60 KiB, worker ≤ 12 KiB) in
+  `pnpm release:check`.
 
 ## Verification
 
