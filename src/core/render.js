@@ -15,6 +15,7 @@ import {
   isNodeResizable,
   nodeVisualScale,
   normalizeEdgeStrokeStyle,
+  resolveFrameScheduler,
   svgEl,
 } from './model.js';
 import {
@@ -43,28 +44,32 @@ export const RECONNECT_ENDPOINT_RADIUS = 7;
 
 export const RECONNECT_ENDPOINT_HIT_RADIUS = 12;
 
+// Viewport culling (render-only): padding in world units, scaled by 1/scale so
+// it stays constant on screen (handles, labels, edge stubs). The uniform grid
+// cell for the spatial index is 512 world units.
+export const CULL_PADDING = 64;
+
+export const SPATIAL_CELL = 512;
+
+function rectIntersects(ax0, ay0, ax1, ay1, rect) {
+  return !(ax1 < rect.left || ax0 > rect.right || ay1 < rect.top || ay0 > rect.bottom);
+}
+
 // Attaches the render methods to the editor prototype (mixin).
 export function applyRenderMethods(proto) {
+  // render() dispatches: with a real frame scheduler (browser) it batches via
+  // scheduleRender() — one scene render per animation frame; without one
+  // (jsdom/SSR) it renders synchronously, exactly like 1.6.1.
   proto.render = function render(options = {}) {
     if (this.destroyed) return;
-    this.syncGrid();
-
-    const shouldRenderScene = options.scene !== false;
-    const shouldRenderInspector = options.inspector !== false;
-    const shouldRenderJson = options.json !== false;
-
-    if (shouldRenderScene) this.renderScene();
-    if (shouldRenderInspector) this.renderSelectionPanel();
-    if (shouldRenderJson) this.syncJsonTextarea();
-    if (shouldRenderInspector) this.renderGraphOutline();
-    this.updateToolbarLabel();
-    this.updatePaletteState();
-    this.positionTextEditor();
-    this.scheduleMinimap();
-    this.emit('afterRender', { options });
+    if (this.renderScheduler) {
+      this.scheduleRender(options);
+      return;
+    }
+    this.doRender(options);
   };
 
-  proto.renderScene = function renderScene() {
+  proto.renderScene = function renderScene(options = {}) {
     this.syncSelectedNodeIds();
     // Containers auto-grow to their children before anything renders.
     this.syncContainerBounds?.();
@@ -79,66 +84,17 @@ export function applyRenderMethods(proto) {
     clearChildren(this.nodesLayer);
     clearChildren(this.overlayLayer);
     clearChildren(this.markerDefs);
-    this.markerIds = new Map();
 
-    const hidden = this.getHiddenNodeIds();
-    this.sceneHidden = hidden;
-    this.sceneOutgoing = this.getOutgoingMap();
-    const nodeMap = new Map(
-      this.documentData.nodes.filter((node) => !hidden.has(node.id)).map((node) => [node.id, node]),
+    this.renderSceneInto(
+      {
+        edgesLayer: this.edgesLayer,
+        previewLayer: this.previewLayer,
+        nodesLayer: this.nodesLayer,
+        overlayLayer: this.overlayLayer,
+        markerDefs: this.markerDefs,
+      },
+      options,
     );
-    this.sceneNodeMap = nodeMap;
-    this.nodeElements = new Map();
-    this.edgeElements = new Map();
-    this.incidentEdges = new Map();
-
-    this.documentData.edges.forEach((edge) => {
-      const edgeElement = this.renderEdge(edge, nodeMap);
-      if (edgeElement) {
-        this.edgesLayer.appendChild(edgeElement);
-        this.edgeElements.set(edge.id, edgeElement);
-        for (const id of new Set([edge.from.nodeId, edge.to.nodeId])) {
-          if (!this.incidentEdges.has(id)) this.incidentEdges.set(id, []);
-          this.incidentEdges.get(id).push(edge);
-        }
-      }
-    });
-
-    if (this.interaction?.kind === 'connect' || this.interaction?.kind === 'reconnect') {
-      this.previewLayer.appendChild(this.renderPreviewEdge(this.interaction));
-    }
-
-    // Containers/swimlanes render behind everything else (stable sort keeps
-    // the 1.6.1 order when no containers exist).
-    const renderOrder = [...this.documentData.nodes].sort((a, b) => {
-      const aContainer = isContainerNode(this.documentData.nodes, a) ? 1 : 0;
-      const bContainer = isContainerNode(this.documentData.nodes, b) ? 1 : 0;
-      return bContainer - aContainer; // containers first => painted behind
-    });
-    renderOrder.forEach((node) => {
-      if (hidden.has(node.id)) return;
-      const element = this.renderNode(node);
-      this.nodesLayer.appendChild(element);
-      this.nodeElements.set(node.id, element);
-    });
-
-    if (this.reconnectEdgeId && !this.readonly) {
-      const reconnectEdge = this.findEdge(this.reconnectEdgeId);
-      if (reconnectEdge) {
-        const fromNode = nodeMap.get(reconnectEdge.from.nodeId);
-        const toNode = nodeMap.get(reconnectEdge.to.nodeId);
-        if (fromNode && toNode) {
-          this.overlayLayer.appendChild(
-            this.renderReconnectEndpoints(reconnectEdge, fromNode, toNode),
-          );
-        }
-      }
-    }
-
-    // Collaboration presence cursors live in the overlay layer (aria-hidden).
-    this.renderPresence?.();
-
-    this.syncConnectingState();
   };
 
   // Drag frames change one translation and its connected paths. Keep unrelated
@@ -152,12 +108,7 @@ export function applyRenderMethods(proto) {
     element.setAttribute('transform', `translate(${formatNumber(node.x)} ${formatNumber(node.y)})`);
     element.classList.add('is-dragging');
     for (const edge of this.incidentEdges.get(node.id) || []) {
-      const previous = this.edgeElements.get(edge.id);
-      const next = this.renderEdge(edge, this.sceneNodeMap);
-      if (previous && next) {
-        previous.replaceWith(next);
-        this.edgeElements.set(edge.id, next);
-      }
+      this.updateEdgeElement?.(edge);
     }
   };
 
@@ -397,7 +348,8 @@ export function applyRenderMethods(proto) {
       this.interaction?.kind === 'resize-node' && this.interaction.nodeId === node.id;
     const editing = this.textEditor?.nodeId === node.id;
     // Containers/swimlanes (parentId) render as a lane behind their children.
-    const container = isContainerNode(this.documentData.nodes, node);
+    const container =
+      this.getContainerIds?.().has(node.id) ?? isContainerNode(this.documentData.nodes, node);
     const group = svgEl('g', {
       class: `vd-flowchart-node${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${resizing ? ' is-resizing' : ''}${editing ? ' is-editing' : ''}${node.locked ? ' is-locked' : ''}${container ? ' is-container' : ''}`,
       transform: `translate(${formatNumber(node.x)} ${formatNumber(node.y)})`,
@@ -794,5 +746,384 @@ export function applyRenderMethods(proto) {
     });
 
     return textElement;
+  };
+}
+
+// --- Performance layer (instance members; the pinned prototype is unchanged) --
+// Attaches the v2 perf machinery to one editor instance:
+//   renderScheduler/scheduleRender/flushRender/doRender/cancelScheduledRender
+//     — rAF-batched rendering (one scene render per animation frame), with a
+//       synchronous fallback wherever no real frame loop exists (jsdom/SSR).
+//   computeCullSet/edgeRenderable/renderSceneInto/lastCullSet/cullRect
+//     — render-only viewport culling over a uniform-grid spatial index.
+//   updateEdgeElement/updateNodeElement/updatePreviewEdge
+//     — incremental in-place updates for drag/waypoint/resize/connect frames.
+export function installRenderPerf(editor) {
+  editor.renderScheduler = resolveFrameScheduler();
+  editor.renderFrame = 0;
+  editor.queuedRender = null;
+
+  // The synchronous render body (1.6.1 render()).
+  editor.doRender = (options = {}) => {
+    if (editor.destroyed) return;
+    editor.syncGrid();
+
+    const shouldRenderScene = options.scene !== false;
+    const shouldRenderInspector = options.inspector !== false;
+    const shouldRenderJson = options.json !== false;
+    // With a real frame loop, the (potentially multi-MB) JSON textarea write
+    // runs after the afterRender emit instead of before it: the commit path
+    // (mutation -> afterRender) then does not pay for re-writing the JSON side
+    // panel, while the panel still refreshes within the same frame. Without a
+    // frame loop (jsdom/SSR) the original order is kept (synchronous write).
+    const deferJsonWrite = shouldRenderJson && !!editor.renderScheduler;
+
+    if (shouldRenderScene) editor.renderScene();
+    if (shouldRenderInspector) editor.renderSelectionPanel();
+    if (shouldRenderJson && !deferJsonWrite) editor.syncJsonTextarea();
+    if (shouldRenderInspector) editor.renderGraphOutline();
+    editor.updateToolbarLabel();
+    editor.updatePaletteState();
+    editor.positionTextEditor();
+    editor.scheduleMinimap();
+    editor.emit('afterRender', { options });
+    if (deferJsonWrite) editor.syncJsonTextarea();
+  };
+
+  // scheduleRender: queue one merged render and book a single animation frame.
+  // Without a scheduler (jsdom/SSR) it renders synchronously instead.
+  editor.scheduleRender = (options = {}) => {
+    if (editor.destroyed) return;
+    if (!editor.renderScheduler) {
+      editor.doRender(options);
+      return;
+    }
+    const queued = editor.queuedRender;
+    if (queued) {
+      if (options.scene !== false) queued.scene = true;
+      if (options.inspector !== false) queued.inspector = true;
+      if (options.json !== false) queued.json = true;
+    } else {
+      editor.queuedRender = {
+        scene: options.scene !== false,
+        inspector: options.inspector !== false,
+        json: options.json !== false,
+      };
+    }
+    if (!editor.renderFrame) {
+      editor.renderFrame = editor.renderScheduler(() => {
+        editor.renderFrame = 0;
+        editor.flushRender();
+      });
+    }
+  };
+
+  // flushRender: run the queued render now (tests, exportSvg, DOM readers).
+  editor.flushRender = () => {
+    if (editor.renderFrame && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(editor.renderFrame);
+    }
+    editor.renderFrame = 0;
+    const queued = editor.queuedRender;
+    if (!queued) return;
+    editor.queuedRender = null;
+    editor.doRender(queued);
+  };
+
+  editor.cancelScheduledRender = () => {
+    if (editor.renderFrame && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(editor.renderFrame);
+    }
+    editor.renderFrame = 0;
+    editor.queuedRender = null;
+  };
+
+  // Container-id set cached per mutation epoch (parentId links + data flags);
+  // isContainerNode() scans all nodes, so per-node calls in sort loops would
+  // be O(n^2).
+  editor.getContainerIds = () => {
+    if (editor.containerIds && editor.containerEpoch === editor.mutationEpoch) {
+      return editor.containerIds;
+    }
+    const ids = new Set();
+    const childCountByParent = new Map();
+    for (const node of editor.documentData.nodes) {
+      if (node.data?.container === true || node.data?.lane === true) ids.add(node.id);
+      if (node.parentId && node.parentId !== node.id) {
+        childCountByParent.set(node.parentId, (childCountByParent.get(node.parentId) || 0) + 1);
+      }
+    }
+    for (const [parentId, count] of childCountByParent) {
+      if (count > 0) ids.add(parentId);
+    }
+    editor.containerIds = ids;
+    editor.containerEpoch = editor.mutationEpoch;
+    return ids;
+  };
+
+  // Canvas size is cached and refreshed by the ResizeObserver / window-resize
+  // handler — reading clientWidth inside the render path would force a
+  // synchronous reflow of the (large) JSON textarea on every frame.
+  editor.measureCanvas = () => {
+    const width = editor.canvasEl?.clientWidth || 0;
+    const height = editor.canvasEl?.clientHeight || 0;
+    if (width !== editor.canvasSize.width || height !== editor.canvasSize.height) {
+      editor.canvasSize = { width, height };
+      return true;
+    }
+    return false;
+  };
+
+  // --- Viewport culling (render-only) ----------------------------------------
+  // Returns the set of node ids that intersect the padded viewport, or null
+  // when the canvas is not measurable (jsdom/SSR) — then everything renders.
+  editor.computeCullSet = () => {
+    let width = editor.canvasSize?.width || 0;
+    let height = editor.canvasSize?.height || 0;
+    if (!width || !height) {
+      // First measure (or a jsdom test that stubs clientWidth later): read once.
+      editor.measureCanvas();
+      width = editor.canvasSize.width;
+      height = editor.canvasSize.height;
+    }
+    if (!width || !height) {
+      editor.cullRect = null;
+      return null;
+    }
+    const viewport = editor.documentData.viewport;
+    const scale = viewport.scale || 1;
+    const pad = CULL_PADDING / scale;
+    const rect = {
+      left: -viewport.x / scale - pad,
+      top: -viewport.y / scale - pad,
+      right: (width - viewport.x) / scale + pad,
+      bottom: (height - viewport.y) / scale + pad,
+    };
+    editor.cullRect = rect;
+    // Uniform grid over node rects, rebuilt on structural mutations (epoch).
+    if (editor.spatialEpoch !== editor.mutationEpoch) {
+      const index = new Map();
+      const byId = new Map();
+      for (const node of editor.documentData.nodes) {
+        byId.set(node.id, node);
+        const x0 = Math.floor(node.x / SPATIAL_CELL);
+        const x1 = Math.floor((node.x + node.width) / SPATIAL_CELL);
+        const y0 = Math.floor(node.y / SPATIAL_CELL);
+        const y1 = Math.floor((node.y + node.height) / SPATIAL_CELL);
+        for (let cx = x0; cx <= x1; cx += 1) {
+          for (let cy = y0; cy <= y1; cy += 1) {
+            const key = `${cx},${cy}`;
+            let cell = index.get(key);
+            if (!cell) index.set(key, (cell = []));
+            cell.push(node.id);
+          }
+        }
+      }
+      editor.spatialIndex = index;
+      editor.spatialById = byId;
+      editor.spatialEpoch = editor.mutationEpoch;
+    }
+    const ids = new Set();
+    const cx0 = Math.floor(rect.left / SPATIAL_CELL);
+    const cx1 = Math.floor(rect.right / SPATIAL_CELL);
+    const cy0 = Math.floor(rect.top / SPATIAL_CELL);
+    const cy1 = Math.floor(rect.bottom / SPATIAL_CELL);
+    for (let cx = cx0; cx <= cx1; cx += 1) {
+      for (let cy = cy0; cy <= cy1; cy += 1) {
+        const cell = editor.spatialIndex.get(`${cx},${cy}`);
+        if (!cell) continue;
+        for (const id of cell) {
+          if (ids.has(id)) continue;
+          const node = editor.spatialById.get(id);
+          if (
+            node &&
+            rectIntersects(node.x, node.y, node.x + node.width, node.y + node.height, rect)
+          ) {
+            ids.add(id);
+          }
+        }
+      }
+    }
+    // The node being dragged/resized and a reconnected edge's endpoints are
+    // always rendered, even mid-gesture.
+    const interaction = editor.interaction;
+    if (interaction?.kind === 'drag-node') {
+      interaction.nodeIds.forEach((id) => ids.add(id));
+    } else if (interaction?.kind === 'resize-node') {
+      ids.add(interaction.nodeId);
+    }
+    if (editor.reconnectEdgeId) {
+      const edge = editor.findEdge(editor.reconnectEdgeId);
+      if (edge) {
+        ids.add(edge.from.nodeId);
+        ids.add(edge.to.nodeId);
+      }
+    }
+    return ids;
+  };
+
+  // Edge render test: either endpoint rendered, or the edge's bbox (endpoint
+  // rects + waypoints) intersects the padded viewport.
+  editor.edgeRenderable = (edge, nodeMap, cullSet, rect) => {
+    if (!cullSet) return true;
+    if (cullSet.has(edge.from.nodeId) || cullSet.has(edge.to.nodeId)) return true;
+    if (!rect) return true;
+    const fromNode = nodeMap.get(edge.from.nodeId);
+    const toNode = nodeMap.get(edge.to.nodeId);
+    if (!fromNode || !toNode) return false;
+    let left = Math.min(fromNode.x, toNode.x);
+    let top = Math.min(fromNode.y, toNode.y);
+    let right = Math.max(fromNode.x + fromNode.width, toNode.x + toNode.width);
+    let bottom = Math.max(fromNode.y + fromNode.height, toNode.y + toNode.height);
+    if (Array.isArray(edge.points)) {
+      for (const point of edge.points) {
+        if (point.x < left) left = point.x;
+        if (point.y < top) top = point.y;
+        if (point.x > right) right = point.x;
+        if (point.y > bottom) bottom = point.y;
+      }
+    }
+    return rectIntersects(left, top, right, bottom, rect);
+  };
+
+  // Scene body, parameterized over the target layers so exportSvg can render
+  // the full graph into detached layers. options.cull === false disables
+  // culling for that pass.
+  editor.renderSceneInto = (targets, options = {}) => {
+    editor.edgesLayer = targets.edgesLayer;
+    editor.previewLayer = targets.previewLayer;
+    editor.nodesLayer = targets.nodesLayer;
+    editor.overlayLayer = targets.overlayLayer;
+    editor.markerDefs = targets.markerDefs;
+    editor.markerIds = new Map();
+
+    const hidden = editor.getHiddenNodeIds();
+    editor.sceneHidden = hidden;
+    editor.sceneOutgoing = editor.getOutgoingMap();
+    // One pass: non-hidden node map (findNode is linear; per-node lookups in
+    // loops would make a full scene render O(n^2) on large documents).
+    const nodeMap = new Map();
+    for (const node of editor.documentData.nodes) {
+      if (!hidden.has(node.id)) nodeMap.set(node.id, node);
+    }
+    editor.sceneNodeMap = nodeMap;
+    editor.nodeElements = new Map();
+    editor.edgeElements = new Map();
+    editor.incidentEdges = new Map();
+
+    const cullSet = options.cull === false ? null : editor.computeCullSet();
+    editor.lastCullSet = cullSet;
+    const rect = editor.cullRect;
+    let culledCount = 0;
+    if (cullSet) {
+      for (const node of nodeMap.values()) {
+        if (!cullSet.has(node.id)) culledCount += 1;
+      }
+    }
+    editor.lastCulledCount = culledCount;
+
+    // Single pass over edges: culled edges only pre-register their (deduped)
+    // marker defs so `markerDefs` stays complete even when paths are culled.
+    editor.documentData.edges.forEach((edge) => {
+      if (cullSet && !editor.edgeRenderable(edge, nodeMap, cullSet, rect)) {
+        const fromNode = nodeMap.get(edge.from.nodeId);
+        const toNode = nodeMap.get(edge.to.nodeId);
+        if (fromNode && toNode) {
+          const visual = edgeVisualScale(fromNode, toNode);
+          const width = editor.getEdgeStrokeWidth(edge);
+          const color = edge.color || '';
+          if (edge.startMarker && edge.startMarker !== 'none') {
+            editor.getMarkerId(edge.startMarker, 'start', width, visual, color);
+          }
+          if (edge.endMarker && edge.endMarker !== 'none') {
+            editor.getMarkerId(edge.endMarker, 'end', width, visual, color);
+          }
+        }
+        return;
+      }
+      const edgeElement = editor.renderEdge(edge, nodeMap);
+      if (edgeElement) {
+        editor.edgesLayer.appendChild(edgeElement);
+        editor.edgeElements.set(edge.id, edgeElement);
+        for (const id of new Set([edge.from.nodeId, edge.to.nodeId])) {
+          if (!editor.incidentEdges.has(id)) editor.incidentEdges.set(id, []);
+          editor.incidentEdges.get(id).push(edge);
+        }
+      }
+    });
+
+    if (editor.interaction?.kind === 'connect' || editor.interaction?.kind === 'reconnect') {
+      editor.previewLayer.appendChild(editor.renderPreviewEdge(editor.interaction));
+    }
+
+    // Containers/swimlanes render behind everything else (stable sort keeps
+    // the 1.6.1 order when no containers exist).
+    const containerIds = editor.getContainerIds();
+    const renderOrder = [...nodeMap.values()].sort((a, b) => {
+      const aContainer = containerIds.has(a.id) ? 1 : 0;
+      const bContainer = containerIds.has(b.id) ? 1 : 0;
+      return bContainer - aContainer; // containers first => painted behind
+    });
+    renderOrder.forEach((node) => {
+      if (cullSet && !cullSet.has(node.id)) return;
+      const element = editor.renderNode(node);
+      editor.nodesLayer.appendChild(element);
+      editor.nodeElements.set(node.id, element);
+    });
+
+    if (editor.reconnectEdgeId && !editor.readonly) {
+      const reconnectEdge = editor.findEdge(editor.reconnectEdgeId);
+      if (reconnectEdge) {
+        const fromNode = nodeMap.get(reconnectEdge.from.nodeId);
+        const toNode = nodeMap.get(reconnectEdge.to.nodeId);
+        if (fromNode && toNode) {
+          editor.overlayLayer.appendChild(
+            editor.renderReconnectEndpoints(reconnectEdge, fromNode, toNode),
+          );
+        }
+      }
+    }
+
+    // Collaboration presence cursors live in the overlay layer (aria-hidden).
+    editor.renderPresence?.();
+
+    editor.syncConnectingState();
+  };
+
+  // --- Incremental in-place updates (drag/waypoint/resize/connect frames) ----
+  editor.updateEdgeElement = (edge) => {
+    const previous = editor.edgeElements?.get(edge.id);
+    const next = editor.renderEdge(edge, editor.sceneNodeMap);
+    if (next) {
+      if (previous) previous.replaceWith(next);
+      else editor.edgesLayer?.appendChild(next);
+      editor.edgeElements.set(edge.id, next);
+    } else if (previous) {
+      previous.remove();
+      editor.edgeElements.delete(edge.id);
+    }
+  };
+
+  editor.updateNodeElement = (node) => {
+    const previous = editor.nodeElements?.get(node.id);
+    if (!previous) {
+      editor.render({ inspector: false, json: false });
+      return;
+    }
+    const next = editor.renderNode(node);
+    previous.replaceWith(next);
+    editor.nodeElements.set(node.id, next);
+    for (const edge of editor.incidentEdges?.get(node.id) || []) {
+      editor.updateEdgeElement(edge);
+    }
+  };
+
+  editor.updatePreviewEdge = () => {
+    if (!editor.previewLayer) return;
+    clearChildren(editor.previewLayer);
+    const interaction = editor.interaction;
+    if (interaction?.kind === 'connect' || interaction?.kind === 'reconnect') {
+      editor.previewLayer.appendChild(editor.renderPreviewEdge(interaction));
+    }
   };
 }

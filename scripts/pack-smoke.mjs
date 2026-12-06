@@ -36,6 +36,7 @@ const required = [
   'dist/yjs.cjs',
   'dist/yjs.d.ts',
   'dist/vd3-flowchart.css',
+  'dist/layout-worker.js',
 ];
 const forbidden = ['openspec/', 'tests/', 'scripts/', 'src/'];
 

@@ -5,6 +5,7 @@ import { createIcon } from './icons.js';
 import {
   DEFAULT_WORLD_EXTENT,
   EDGE_STROKE_PRESETS,
+  canvasSizeOf,
   FLOWCHART_COLOR_PRESETS,
   FLOWCHART_COLOR_PRESET_LABELS,
   FLOWCHART_COLOR_PRESET_SET,
@@ -145,6 +146,10 @@ export const MINIMAP_WIDTH = 180;
 export const MINIMAP_HEIGHT = 120;
 
 export const MINIMAP_MIN_CANVAS_WIDTH = 480;
+
+// Full-graph minimap redraws are throttled to at most one per interval while
+// renders stream in (pan/zoom); the minimap still always covers every node.
+export const MINIMAP_REDRAW_INTERVAL = 150;
 
 export function getShortcutRows(mode, readonly) {
   const navigation = [
@@ -387,6 +392,7 @@ export function applyPanelsMethods(proto) {
       if (this.readyEmitted || this.destroyed) return true;
       const ready = this.canvasEl.clientWidth > 0 && this.canvasEl.clientHeight > 0;
       if (!ready) return false;
+      this.measureCanvas?.();
       this.readyEmitted = true;
       if (this.autoFit) this.fitView();
       else this.scheduleMinimap();
@@ -824,10 +830,21 @@ export function applyPanelsMethods(proto) {
       : `${nodes.length} nodes, ${edges.length} connections.`;
     if (!this.graphOutline.open) return;
     const hidden = this.getHiddenNodeIds();
-    const signature = JSON.stringify([
-      nodes.map((node) => [node.id, node.text, Boolean(node.collapsed), hidden.has(node.id)]),
-      edges.map((edge) => [edge.id, edge.from.nodeId, edge.to.nodeId, edge.label]),
-    ]);
+    // The signature string is cached per mutation epoch — rebuilding the outline
+    // list only happens when the graph actually changed.
+    let signature;
+    if (
+      this.graphSignatureEpoch === this.mutationEpoch &&
+      typeof this.graphSignature === 'string'
+    ) {
+      signature = this.graphSignature;
+    } else {
+      signature = JSON.stringify([
+        nodes.map((node) => [node.id, node.text, Boolean(node.collapsed), hidden.has(node.id)]),
+        edges.map((edge) => [edge.id, edge.from.nodeId, edge.to.nodeId, edge.label]),
+      ]);
+      this.graphSignatureEpoch = this.mutationEpoch;
+    }
     if (signature !== this.graphSignature) {
       this.graphSignature = signature;
       for (const select of [this.graphNodeSelect, this.graphTargetSelect]) {
@@ -950,6 +967,9 @@ export function applyPanelsMethods(proto) {
     return this;
   };
 
+  // During continuous pan/zoom the full-graph minimap is redrawn at most once
+  // per interval (it still covers every node); frames in between just re-book,
+  // so the per-frame cost stays on the culled scene render.
   proto.scheduleMinimap = function scheduleMinimap() {
     if (this.minimapFrame || !hasWindow()) return;
     const raf =
@@ -958,6 +978,12 @@ export function applyPanelsMethods(proto) {
         : (callback) => setTimeout(callback, 16);
     this.minimapFrame = raf(() => {
       this.minimapFrame = 0;
+      const now =
+        typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+      if (this.lastMinimapDraw && now - this.lastMinimapDraw < MINIMAP_REDRAW_INTERVAL) {
+        this.scheduleMinimap();
+        return;
+      }
       this.drawMinimap();
     });
   };
@@ -965,8 +991,7 @@ export function applyPanelsMethods(proto) {
   // World-to-minimap mapping covering every visible node and the viewport.
   proto.getMinimapTransform = function getMinimapTransform() {
     const viewport = this.documentData.viewport;
-    const width = this.canvasEl.clientWidth;
-    const height = this.canvasEl.clientHeight;
+    const { width, height } = canvasSizeOf(this);
     const view = {
       left: -viewport.x / viewport.scale,
       top: -viewport.y / viewport.scale,
@@ -997,9 +1022,11 @@ export function applyPanelsMethods(proto) {
     const visible =
       this.minimapEnabled &&
       nodes.length > 0 &&
-      this.canvasEl.clientWidth >= MINIMAP_MIN_CANVAS_WIDTH;
+      canvasSizeOf(this).width >= MINIMAP_MIN_CANVAS_WIDTH;
     this.minimapEl.hidden = !visible;
     if (!visible) return;
+    this.lastMinimapDraw =
+      typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
 
     const transform = this.minimapDrag?.transform || this.getMinimapTransform();
     const view = this.getMinimapTransform().view;
@@ -1753,10 +1780,25 @@ export function applyPanelsMethods(proto) {
     );
   };
 
+  // Cached per mutation epoch + viewport (both parts of toJSON()): a render
+  // right after emitChange reuses the string instead of re-serializing 10k
+  // nodes twice per mutation.
   proto.syncJsonTextarea = function syncJsonTextarea(force = false) {
+    if (!this.jsonTextarea) return;
     if (!force && document.activeElement === this.jsonTextarea) {
       return;
     }
-    this.jsonTextarea.value = JSON.stringify(this.toJSON(), null, 2);
+    const viewport = this.documentData.viewport;
+    const key = `${this.mutationEpoch}|${viewport.x}|${viewport.y}|${viewport.scale}`;
+    if (!force && this.jsonCacheKey === key && this.jsonCacheText != null) {
+      if (this.jsonTextarea.value !== this.jsonCacheText) {
+        this.jsonTextarea.value = this.jsonCacheText;
+      }
+      return;
+    }
+    const text = JSON.stringify(this.toJSON(), null, 2);
+    this.jsonCacheText = text;
+    this.jsonCacheKey = key;
+    this.jsonTextarea.value = text;
   };
 }

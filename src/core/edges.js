@@ -1313,6 +1313,9 @@ export function applyEdgesMethods(proto) {
         ? flowDirection
         : null;
     const outDegree = new Map();
+    // One id -> node map for the whole pass (findNode is linear; per-edge lookups
+    // would make layout O(n*e)).
+    const nodesById = new Map(this.documentData.nodes.map((node) => [node.id, node]));
     if (flow) {
       this.documentData.edges.forEach((edge) => {
         const fromId = edge?.from?.nodeId;
@@ -1320,8 +1323,8 @@ export function applyEdgesMethods(proto) {
       });
     }
     this.documentData.edges.forEach((edge) => {
-      const fromNode = this.findNode(edge.from.nodeId);
-      const toNode = this.findNode(edge.to.nodeId);
+      const fromNode = nodesById.get(edge.from.nodeId);
+      const toNode = nodesById.get(edge.to.nodeId);
       if (!fromNode || !toNode) return;
       const fromCenter = {
         x: fromNode.x + fromNode.width / 2,

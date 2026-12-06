@@ -179,6 +179,36 @@ export function hasWindow() {
   return typeof window !== 'undefined' && typeof document !== 'undefined';
 }
 
+// Frame scheduler for rAF-batched rendering. Returns a rAF wrapper only in a
+// real browser frame loop: jsdom implements rAF (pretendToBeVisual) but has no
+// frame loop, so tests keep the 1.6.1 synchronous render there; SSR has no
+// rAF at all. Anything else (null) means renders run synchronously.
+export function resolveFrameScheduler() {
+  if (typeof requestAnimationFrame !== 'function') return null;
+  const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+  if (/jsdom/i.test(ua)) return null;
+  return (callback) => requestAnimationFrame(callback);
+}
+
+// Bump the mutation epoch: invalidates the cached hidden set and the spatial
+// index. Called from the mutation funnels (emitBeforeChange / emitChange /
+// load) so every model mutation invalidates both caches exactly once per step.
+export function bumpMutationEpoch(editor) {
+  editor.mutationEpoch = (editor.mutationEpoch || 0) + 1;
+}
+
+// Cached canvas size for hot paths (render, minimap, culling). Reading
+// clientWidth forces a synchronous reflow — expensive with a large JSON
+// textarea — so the render path uses the cached size kept fresh by the
+// ResizeObserver / window-resize handler; it re-measures only while the cache
+// is still zero (first render, or a test that stubs clientWidth later).
+export function canvasSizeOf(editor) {
+  if (!editor.canvasSize || (!editor.canvasSize.width && !editor.canvasSize.height)) {
+    editor.measureCanvas?.();
+  }
+  return editor.canvasSize || { width: 0, height: 0 };
+}
+
 export function isElement(value) {
   return hasWindow() && value instanceof Element;
 }
@@ -602,6 +632,7 @@ export function installPlugins(editor, plugins) {
  * (the mutation is skipped and no `change` event fires).
  */
 export function emitBeforeChange(editor, reason, patch = {}) {
+  bumpMutationEpoch(editor);
   const listeners = editor.listeners?.beforeChange;
   if (!listeners || !listeners.size) return true;
   const payload = { reason, patch, document: editor.toJSON() };
@@ -1042,14 +1073,26 @@ export function applyModelMethods(proto) {
   };
 
   proto.emitChange = function emitChange(reason, extra = {}) {
+    bumpMutationEpoch(this);
+    // Serialize the document once per mutation: the pretty string feeds the
+    // history snapshot and the JSON textarea cache, the object feeds the event.
+    const document = this.toJSON();
+    const text = JSON.stringify(document, null, 2);
+    const viewport = this.documentData.viewport;
+    this.jsonCacheText = text;
+    this.jsonCacheKey = `${this.mutationEpoch}|${viewport.x}|${viewport.y}|${viewport.scale}`;
     if (this.historyEnabled && !this.isApplyingHistory) {
       if (this.historyBatchDepth > 0) this.historyBatchDirty = true;
-      else this.recordHistory(reason);
+      else this.recordHistory(reason, text);
     }
-    this.syncJsonTextarea();
+    // In a real browser the JSON textarea update rides the queued render
+    // instead of forcing a synchronous reflow of a multi-MB value per mutation;
+    // without a frame scheduler (jsdom/SSR) it stays synchronous.
+    if (this.renderScheduler) this.scheduleRender({ scene: false, inspector: false, json: true });
+    else this.syncJsonTextarea();
     this.emit('change', {
       reason,
-      document: this.toJSON(),
+      document,
       ...extra,
     });
   };
@@ -1219,6 +1262,11 @@ export function applyModelMethods(proto) {
       }
     }
     if ('plugins' in options) installPlugins(this, options.plugins);
+    if ('layoutInWorker' in options) {
+      this.layoutInWorker = options.layoutInWorker ?? false;
+      this.layoutWorkerUrl =
+        typeof options.layoutInWorker === 'string' ? options.layoutInWorker : null;
+    }
     this.syncCanvasLabel();
     if (this.shortcutsHelpOpen) this.renderShortcutsHelp();
     if ('history' in options && (options.history !== false) !== this.historyEnabled) {
@@ -1267,6 +1315,7 @@ export function applyModelMethods(proto) {
     this.reconnectEdgeId = null;
     const previousSelection = this.selection;
     this.documentData = documentData;
+    bumpMutationEpoch(this);
     this.selection = this.resolvePreservedSelection(previousSelection, options.preserveSelection);
     this.render();
     if (options.silent) {
@@ -1280,17 +1329,31 @@ export function applyModelMethods(proto) {
   };
 
   proto.toJSON = function toJSON() {
-    return deepClone({
+    const doc = {
       version: FLOWCHART_DOCUMENT_VERSION,
       viewport: this.documentData.viewport,
       nodes: this.documentData.nodes,
       edges: this.documentData.edges,
-    });
+    };
+    // structuredClone is much faster than a JSON round-trip on large documents
+    // and the normalized document is always clone-safe; fall back if it throws.
+    if (typeof structuredClone === 'function') {
+      try {
+        return structuredClone(doc);
+      } catch {
+        /* fall through to the JSON round-trip */
+      }
+    }
+    return deepClone(doc);
   };
 
   proto.destroy = function destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.cancelScheduledRender?.();
+    this.terminateLayoutWorker?.();
+    this.canvasObserver?.disconnect();
+    this.canvasObserver = null;
     if (this.minimapFrame && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this.minimapFrame);
     }

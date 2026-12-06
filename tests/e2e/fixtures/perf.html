@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>vd3-flowchart perf</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/dist/vd3-flowchart.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: system-ui, sans-serif;
+        background: #ffffff;
+      }
+      #flowchart {
+        width: 1280px;
+        height: 720px;
+      }
+      #flowchart-worker {
+        width: 1280px;
+        height: 720px;
+      }
+    </style>
+    <script type="importmap">
+      { "imports": { "vue": "/node_modules/vue/dist/vue.esm-browser.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="flowchart"></div>
+    <div id="flowchart-worker"></div>
+
+    <script type="module">
+      import { VdFlowchartCore, computeLayout } from '/dist/index.js';
+
+      const editor = new VdFlowchartCore({
+        element: '#flowchart',
+        history: true,
+      });
+
+      // A second editor with the worker layout enabled (explicit URL so the
+      // test does not depend on import.meta resolution).
+      const workerEditor = new VdFlowchartCore({
+        element: '#flowchart-worker',
+        history: true,
+        layoutInWorker: '/dist/layout-worker.js',
+      });
+
+      // Deterministic generated doc: an n-node chain laid out on a grid
+      // (spacing 240x160, node 180x96), n-1 edges between consecutive nodes.
+      function seedDoc(n) {
+        const nodes = [];
+        const edges = [];
+        const cols = Math.ceil(Math.sqrt(n));
+        for (let i = 0; i < n; i += 1) {
+          nodes.push({
+            id: 'n' + i,
+            type: 'rect',
+            x: (i % cols) * 240,
+            y: Math.floor(i / cols) * 160,
+            width: 180,
+            height: 96,
+            text: 'Node ' + i,
+          });
+          if (i > 0) {
+            edges.push({
+              id: 'e' + i,
+              from: { nodeId: 'n' + (i - 1), port: 'right' },
+              to: { nodeId: 'n' + i, port: 'left' },
+            });
+          }
+        }
+        return { version: '1.3.0', viewport: { x: 0, y: 0, scale: 1 }, nodes, edges };
+      }
+
+      window.__editor = editor;
+      window.__workerEditor = workerEditor;
+      window.__seed = seedDoc;
+      window.__computeLayout = computeLayout;
+      window.__ready = true;
+    </script>
+  </body>
+</html>

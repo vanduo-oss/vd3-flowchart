@@ -2,6 +2,7 @@
 
 import {
   FLOWCHART_COLOR_PRESET_FALLBACKS,
+  canvasSizeOf,
   SVG_NS,
   formatNumber,
   getBounds,
@@ -26,7 +27,14 @@ export const FLOWCHART_COLOR_PRESET_DARK_FALLBACKS = {
 
 // Attaches the export methods to the editor prototype (mixin).
 export function applyExportMethods(proto) {
+  // scope: 'all' (default, 1.6.1 behavior) serializes the full graph — when
+  // viewport culling has culled nodes from the live DOM, the scene is rendered
+  // once into detached layers so the export still covers every node/edge.
+  // 'viewport' crops the export to the current viewport (the culled scene).
   proto.exportSvg = function exportSvg(options = {}) {
+    const scope = options.scope === 'viewport' ? 'viewport' : 'all';
+    // Exports clone the scene layers, so make sure any queued render is flushed.
+    this.flushRender?.();
     const padding = Math.max(0, toFiniteNumber(options.padding, 32));
     const visibleNodes = this.getVisibleNodes();
     let viewX = 0;
@@ -34,7 +42,17 @@ export function applyExportMethods(proto) {
     let viewWidth = 800;
     let viewHeight = 560;
 
-    if (visibleNodes.length) {
+    if (scope === 'viewport') {
+      const viewport = this.documentData.viewport;
+      const scale = viewport.scale || 1;
+      const { width: canvasW, height: canvasH } = canvasSizeOf(this);
+      const width = canvasW || 800;
+      const height = canvasH || 560;
+      viewX = formatNumber(-viewport.x / scale);
+      viewY = formatNumber(-viewport.y / scale);
+      viewWidth = formatNumber(width / scale);
+      viewHeight = formatNumber(height / scale);
+    } else if (visibleNodes.length) {
       const bounds = getBounds(visibleNodes);
       viewX = formatNumber(bounds.left - padding);
       viewY = formatNumber(bounds.top - padding);
@@ -116,8 +134,46 @@ export function applyExportMethods(proto) {
     styleEl.textContent = styleRules.join('\n');
     exportRoot.appendChild(styleEl);
 
-    if (this.markerDefs) {
-      const defsClone = this.markerDefs.cloneNode(true);
+    // Pick the scene source: the live (possibly culled) layers, or — for
+    // scope 'all' with culled nodes — a one-off full render into detached
+    // layers, leaving the live DOM untouched.
+    let edgesClone;
+    let nodesClone;
+    let defsClone;
+    if (scope === 'all' && this.lastCulledCount > 0 && typeof this.renderSceneInto === 'function') {
+      const targets = {
+        edgesLayer: svgEl('g', { class: this.edgesLayer.getAttribute('class') }),
+        previewLayer: svgEl('g', { class: this.previewLayer.getAttribute('class') }),
+        nodesLayer: svgEl('g', { class: this.nodesLayer.getAttribute('class') }),
+        overlayLayer: svgEl('g', { class: this.overlayLayer.getAttribute('class') }),
+        markerDefs: svgEl('g'),
+      };
+      const saved = {
+        edgesLayer: this.edgesLayer,
+        previewLayer: this.previewLayer,
+        nodesLayer: this.nodesLayer,
+        overlayLayer: this.overlayLayer,
+        markerDefs: this.markerDefs,
+        markerIds: this.markerIds,
+        nodeElements: this.nodeElements,
+        edgeElements: this.edgeElements,
+        incidentEdges: this.incidentEdges,
+        sceneNodeMap: this.sceneNodeMap,
+        sceneHidden: this.sceneHidden,
+        sceneOutgoing: this.sceneOutgoing,
+      };
+      this.renderSceneInto(targets, { cull: false });
+      edgesClone = targets.edgesLayer.cloneNode(true);
+      nodesClone = targets.nodesLayer.cloneNode(true);
+      defsClone = targets.markerDefs.cloneNode(true);
+      Object.assign(this, saved);
+    } else {
+      edgesClone = this.edgesLayer.cloneNode(true);
+      nodesClone = this.nodesLayer.cloneNode(true);
+      defsClone = this.markerDefs.cloneNode(true);
+    }
+
+    if (defsClone) {
       defsClone.querySelectorAll('path, circle').forEach((shape) => {
         const fill = shape.getAttribute('fill') || '';
         const preset = fill.match(/--vd-flowchart-palette-([a-z]+)-edge/);
@@ -154,7 +210,6 @@ export function applyExportMethods(proto) {
     }
 
     const sceneGroup = svgEl('g', { class: 'vd-flowchart-export-scene' });
-    const edgesClone = this.edgesLayer.cloneNode(true);
     edgesClone
       .querySelectorAll(
         '.vd-flowchart-edge-hit, .vd-flowchart-edge-selection, .vd-flowchart-waypoints',
@@ -174,7 +229,6 @@ export function applyExportMethods(proto) {
       }
     });
 
-    const nodesClone = this.nodesLayer.cloneNode(true);
     nodesClone
       .querySelectorAll(
         '.vd-flowchart-ports, .vd-flowchart-resize-handles, .vd-flowchart-node-lock, .vd-flowchart-collapse-badge, .vd-flowchart-selection-box',

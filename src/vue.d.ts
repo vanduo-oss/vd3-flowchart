@@ -78,6 +78,8 @@ export interface VdFlowchartProps {
   maxNodeSize?: number;
   /** Editor plugins installed once each on the core instance. */
   plugins?: FlowchartPlugin[];
+  /** Run built-in layouts in dist/layout-worker.js via layoutAsync(); false keeps sync layout(). */
+  layoutInWorker?: boolean | string;
 }
 
 export interface VdFlowchartEmits {
@@ -97,6 +99,7 @@ export interface VdFlowchartExposed {
   canUndo(): boolean;
   canRedo(): boolean;
   layout(mode?: LayoutMode, options?: LayoutOptions): void;
+  layoutAsync(mode?: LayoutMode, options?: LayoutOptions): Promise<VdFlowchartCore | null>;
   fitNode(nodeId: string, padding?: number): void;
   setNodeColor(
     nodeId: string,

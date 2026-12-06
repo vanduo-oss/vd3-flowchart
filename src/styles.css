@@ -1,26 +1,62 @@
 :root {
   --vd-flowchart-surface: var(--vd-bg-primary, #fcfbf7);
-  --vd-flowchart-panel: color-mix(in srgb, var(--vd-bg-primary, #fcfbf7) 90%, var(--vd-bg-secondary, #f4efe2));
-  --vd-flowchart-panel-alt: color-mix(in srgb, var(--vd-bg-secondary, #f4efe2) 82%, var(--vd-bg-primary, #fcfbf7));
-  --vd-flowchart-border: color-mix(in srgb, var(--vd-border-color, #d5ccba) 78%, var(--vd-bg-primary, #fcfbf7));
+  --vd-flowchart-panel: color-mix(
+    in srgb,
+    var(--vd-bg-primary, #fcfbf7) 90%,
+    var(--vd-bg-secondary, #f4efe2)
+  );
+  --vd-flowchart-panel-alt: color-mix(
+    in srgb,
+    var(--vd-bg-secondary, #f4efe2) 82%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
+  --vd-flowchart-border: color-mix(
+    in srgb,
+    var(--vd-border-color, #d5ccba) 78%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
   --vd-flowchart-accent: var(--vd-color-primary, #245f52);
   --vd-flowchart-accent-soft: color-mix(in srgb, var(--vd-color-primary, #245f52) 16%, transparent);
   --vd-flowchart-text: var(--vd-text-primary, #1f2720);
   --vd-flowchart-muted: var(--vd-text-muted, #67746a);
-  --vd-flowchart-node-fill: color-mix(in srgb, var(--vd-bg-primary, #fcfbf7) 95%, var(--vd-bg-secondary, #f4efe2));
-  --vd-flowchart-node-stroke: color-mix(in srgb, var(--vd-border-color, #d5ccba) 86%, var(--vd-bg-primary, #fcfbf7));
+  --vd-flowchart-node-fill: color-mix(
+    in srgb,
+    var(--vd-bg-primary, #fcfbf7) 95%,
+    var(--vd-bg-secondary, #f4efe2)
+  );
+  --vd-flowchart-node-stroke: color-mix(
+    in srgb,
+    var(--vd-border-color, #d5ccba) 86%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
   /* Selected/hover node + edge state. Set these (and --vd-flowchart-node-fill)
      directly to retheme without `!important`; the surface blend above is only
      the default and is fully overridable. */
-  --vd-flowchart-node-fill-selected: color-mix(in srgb, var(--vd-flowchart-accent) 86%, var(--vd-bg-primary, #fcfbf7));
+  --vd-flowchart-node-fill-selected: color-mix(
+    in srgb,
+    var(--vd-flowchart-accent) 86%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
   --vd-flowchart-node-stroke-selected: var(--vd-flowchart-accent);
-  --vd-flowchart-edge-stroke: color-mix(in srgb, var(--vd-flowchart-accent) 70%, var(--vd-flowchart-text));
+  --vd-flowchart-edge-stroke: color-mix(
+    in srgb,
+    var(--vd-flowchart-accent) 70%,
+    var(--vd-flowchart-text)
+  );
   --vd-flowchart-edge-stroke-selected: var(--vd-flowchart-accent);
   --vd-flowchart-edge-label: var(--vd-flowchart-muted);
   /* Surfaces follow the active palette instead of mixing toward fixed light tones. */
   --vd-flowchart-shell-bg:
-    radial-gradient(circle at top left, color-mix(in srgb, var(--vd-flowchart-accent) 10%, transparent), transparent 38%),
-    linear-gradient(180deg, color-mix(in srgb, var(--vd-flowchart-surface) 92%, var(--vd-bg-secondary, #f4efe2)), var(--vd-flowchart-surface));
+    radial-gradient(
+      circle at top left,
+      color-mix(in srgb, var(--vd-flowchart-accent) 10%, transparent),
+      transparent 38%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--vd-flowchart-surface) 92%, var(--vd-bg-secondary, #f4efe2)),
+      var(--vd-flowchart-surface)
+    );
   --vd-flowchart-canvas-bg: transparent;
   --vd-flowchart-toolbar-bg: color-mix(in srgb, var(--vd-flowchart-panel) 92%, transparent);
   --vd-flowchart-panel-bg: color-mix(in srgb, var(--vd-flowchart-panel-alt) 88%, transparent);
@@ -303,12 +339,20 @@
   /* Use background-color (not the `background` shorthand) so host `select`
      rules cannot leave a chevron background-image tiling after dark-mode
      theme overrides re-set only the image. */
-  background-color: color-mix(in srgb, var(--vd-flowchart-panel) 90%, var(--vd-bg-primary, #fcfbf7));
+  background-color: color-mix(
+    in srgb,
+    var(--vd-flowchart-panel) 90%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
   background-image: none;
   background-repeat: no-repeat;
   color: var(--vd-flowchart-text);
   cursor: pointer;
-  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    transform 140ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .vd-flowchart-btn,
@@ -361,7 +405,11 @@
   max-width: 9rem;
   padding: 0.4rem 1.85rem 0.4rem 0.7rem;
   font-weight: 600;
-  background-color: color-mix(in srgb, var(--vd-flowchart-panel) 90%, var(--vd-bg-primary, #fcfbf7));
+  background-color: color-mix(
+    in srgb,
+    var(--vd-flowchart-panel) 90%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
   background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2367746a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e");
   background-repeat: no-repeat;
   background-position: right 0.55rem center;
@@ -547,6 +595,9 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--vd-flowchart-panel) 92%, transparent);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--vd-flowchart-text) 10%, transparent);
+  /* The overview can hold one rect per node; containment keeps scene frames
+     from paying for its layout. */
+  contain: layout paint;
   overflow: hidden;
   cursor: pointer;
   touch-action: none;
@@ -702,7 +753,10 @@
   fill: var(--vd-flowchart-node-fill);
   stroke: var(--vd-flowchart-node-stroke);
   stroke-width: 1.5;
-  transition: stroke 120ms ease, filter 120ms ease, fill 120ms ease;
+  transition:
+    stroke 120ms ease,
+    filter 120ms ease,
+    fill 120ms ease;
 }
 
 .vd-flowchart-node-shape--textbox {
@@ -768,7 +822,9 @@
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
-  transition: opacity 120ms ease, fill 120ms ease;
+  transition:
+    opacity 120ms ease,
+    fill 120ms ease;
 }
 
 .vd-flowchart-port-plus {
@@ -997,7 +1053,11 @@
 .vd-flowchart-json textarea {
   border: 1px solid var(--vd-flowchart-border);
   border-radius: 6px;
-  background-color: color-mix(in srgb, var(--vd-flowchart-panel) 94%, var(--vd-bg-primary, #fcfbf7));
+  background-color: color-mix(
+    in srgb,
+    var(--vd-flowchart-panel) 94%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
   background-image: none;
   background-repeat: no-repeat;
   color: var(--vd-flowchart-text);
@@ -1025,6 +1085,9 @@
   flex-direction: column;
   gap: 0.65rem;
   min-height: 0;
+  /* The live JSON view can hold a multi-MB document; layout containment keeps
+     scene re-renders (pan/zoom/drag) from re-laying the textarea out. */
+  contain: layout;
 }
 
 .vd-flowchart-json-actions {
@@ -1034,7 +1097,7 @@
 
 .vd-flowchart-json textarea {
   min-height: 13rem;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   font-size: 0.78rem;
   line-height: 1.45;
 }
@@ -1144,7 +1207,11 @@
   padding: 0.55rem;
   border: 1px solid var(--vd-flowchart-border);
   border-radius: 8px;
-  background-color: color-mix(in srgb, var(--vd-flowchart-panel) 98%, var(--vd-bg-primary, #fcfbf7));
+  background-color: color-mix(
+    in srgb,
+    var(--vd-flowchart-panel) 98%,
+    var(--vd-bg-primary, #fcfbf7)
+  );
   box-shadow: 0 12px 26px color-mix(in srgb, var(--vd-flowchart-text) 16%, transparent);
 }
 
@@ -1168,7 +1235,10 @@
   border-radius: 6px;
   background-color: var(--vd-flowchart-node-fill);
   cursor: pointer;
-  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    border-color 120ms ease;
 }
 
 .vd-flowchart-swatch:hover:not(:disabled) {
@@ -1186,7 +1256,9 @@
 }
 
 .vd-flowchart-swatch.is-active {
-  box-shadow: 0 0 0 2px var(--vd-flowchart-surface), 0 0 0 4px var(--vd-flowchart-accent);
+  box-shadow:
+    0 0 0 2px var(--vd-flowchart-surface),
+    0 0 0 4px var(--vd-flowchart-accent);
 }
 
 .vd-flowchart-swatch--default {

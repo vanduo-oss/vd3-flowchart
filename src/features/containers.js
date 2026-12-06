@@ -19,10 +19,24 @@ export { getChildrenByParent, isContainerNode };
 // containers keep their manual rect (their children are drag-clamped instead).
 export function syncContainerBounds(editor) {
   const nodes = editor.documentData.nodes;
+  // One pass to index children by parent — getChildrenByParent per node would
+  // make every scene render O(n^2) on large documents.
+  const childrenByParent = new Map();
   nodes.forEach((node) => {
-    if (!isContainerNode(nodes, node) || node.locked) return;
-    const children = getChildrenByParent(nodes, node.id);
-    if (!children.length) return;
+    if (node.parentId && node.parentId !== node.id) {
+      let list = childrenByParent.get(node.parentId);
+      if (!list) childrenByParent.set(node.parentId, (list = []));
+      list.push(node);
+    }
+  });
+  nodes.forEach((node) => {
+    const children = childrenByParent.get(node.id);
+    const container =
+      (children && children.length > 0) ||
+      node.data?.container === true ||
+      node.data?.lane === true;
+    if (!container || node.locked) return;
+    if (!children || !children.length) return;
     const bounds = getBounds(children);
     const nextX = formatNumber(bounds.left - CONTAINER_PADDING.left);
     const nextY = formatNumber(bounds.top - CONTAINER_PADDING.top);

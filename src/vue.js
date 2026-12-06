@@ -35,6 +35,7 @@ const EDITOR_OPTION_KEYS = [
   'minNodeSize',
   'maxNodeSize',
   'plugins',
+  'layoutInWorker',
 ];
 
 export const VdFlowchart = defineComponent({
@@ -84,6 +85,8 @@ export const VdFlowchart = defineComponent({
     maxNodeSize: { type: Number, default: undefined },
     /** Editor plugins: `{ install(editor, api) }` objects or bare functions. */
     plugins: { type: Array, default: () => [] },
+    /** Run built-in layouts in dist/layout-worker.js via layoutAsync(); false keeps sync layout(). */
+    layoutInWorker: { type: [Boolean, String], default: false },
   },
   emits: ['change', 'select', 'viewport', 'connect', 'ready', 'history'],
   setup(props, { emit, expose }) {
@@ -154,6 +157,7 @@ export const VdFlowchart = defineComponent({
       canUndo: () => Boolean(instance?.canUndo()),
       canRedo: () => Boolean(instance?.canRedo()),
       layout: (mode, options) => instance?.layout(mode, options),
+      layoutAsync: (mode, options) => instance?.layoutAsync(mode, options) ?? Promise.resolve(null),
       fitNode: (nodeId, padding) => instance?.fitNode(nodeId, padding),
       setNodeColor: (nodeId, colorOrPatch) => instance?.setNodeColor(nodeId, colorOrPatch) ?? null,
       setEdgeColor: (edgeId, color) => instance?.setEdgeColor(edgeId, color) ?? null,

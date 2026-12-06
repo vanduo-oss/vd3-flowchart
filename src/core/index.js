@@ -48,9 +48,9 @@ import { installFeatures } from '../features/index.js';
 import { applyHistoryMethods } from './history.js';
 import { applySelectionMethods } from './selection.js';
 import { applyViewportMethods } from './viewport.js';
-import { applyNodesMethods } from './nodes.js';
+import { applyNodesMethods, installLayoutWorker } from './nodes.js';
 import { applyEdgesMethods } from './edges.js';
-import { applyRenderMethods } from './render.js';
+import { applyRenderMethods, installRenderPerf } from './render.js';
 import { applyInteractionsMethods } from './interactions.js';
 import { applyPanelsMethods } from './panels.js';
 import { applyExportMethods } from './export.js';
@@ -132,6 +132,31 @@ export class VdFlowchart {
     this.installedPlugins = new Set();
     this.loadWarnings = [];
 
+    // v2 performance state (instance fields; the pinned prototype is unchanged):
+    // mutation epoch caches the hidden set + spatial index, the render
+    // scheduler batches scene renders per animation frame (null = sync).
+    this.mutationEpoch = 0;
+    this.hiddenCache = null;
+    this.hiddenCacheEpoch = -1;
+    this.spatialIndex = null;
+    this.spatialById = null;
+    this.spatialEpoch = -1;
+    this.cullRect = null;
+    this.lastCullSet = null;
+    this.lastCulledCount = 0;
+    this.renderFrame = 0;
+    this.queuedRender = null;
+    this.jsonCacheText = null;
+    this.jsonCacheKey = null;
+    this.graphSignatureEpoch = -1;
+    this.outgoingCache = null;
+    this.outgoingCacheEpoch = -1;
+    this.containerIds = null;
+    this.containerEpoch = -1;
+    this.lastMinimapDraw = 0;
+    this.canvasSize = { width: 0, height: 0 };
+    this.canvasObserver = null;
+
     this.handleToolbarClick = this.handleToolbarClick.bind(this);
     this.handleArrangeChange = this.handleArrangeChange.bind(this);
     this.handlePaletteClick = this.handlePaletteClick.bind(this);
@@ -153,10 +178,15 @@ export class VdFlowchart {
     installPlugins(this, options.plugins);
     // v2 features attach as instance members (prototype surface stays pinned).
     installFeatures(this, options);
+    // v2 performance members: rAF-batched renders, render-only viewport
+    // culling, incremental frame updates, and the optional worker layout.
+    installRenderPerf(this);
+    installLayoutWorker(this, options);
 
     this.buildShell();
     this.bindEvents();
     this.render();
+    this.flushRender();
     this.seedHistory();
     this.updateHistoryButtons();
     this.scheduleReady();

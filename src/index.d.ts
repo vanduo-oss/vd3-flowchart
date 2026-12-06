@@ -70,6 +70,7 @@ export type {
   FlowchartEdgeInput,
   AddChildNodeOptions,
   LayoutOptions,
+  RenderOptions,
   MutationOptions,
   LoadOptions,
   RemoveNodeOptions,

@@ -61,6 +61,8 @@ export function find(editor, text) {
     const first = editor.findNode(matches[0]);
     if (first) editor.centerViewOn(first.x + first.width / 2, first.y + first.height / 2);
     editor.render({ scene: true, inspector: false, json: false });
+    // Renders may be rAF-batched in the browser; highlights read the scene DOM.
+    editor.flushRender?.();
     matches.forEach((id) => {
       const element = editor.nodeElements?.get(id);
       element?.classList.add('vd-flowchart-find-highlight');

@@ -109,6 +109,11 @@ export interface ExportSvgOptions {
   padding?: number;
   /** Optional background color (`'transparent'`, `'theme'`, or CSS color). */
   background?: string;
+  /**
+   * Export scope: `'all'` (default) serializes the full graph regardless of
+   * viewport culling; `'viewport'` crops the export to the current viewport.
+   */
+  scope?: 'all' | 'viewport';
 }
 
 export interface FlowchartDocument {
@@ -209,6 +214,16 @@ export interface InsertSiblingNodeOptions {
 export interface StartTextEditOptions {
   /** Replace the label with this text and place the caret at the end. */
   initialText?: string;
+}
+
+/** Which parts of the editor a render() pass updates. */
+export interface RenderOptions {
+  /** Re-render the SVG scene (default true). */
+  scene?: boolean;
+  /** Re-render the inspector panel (default true). */
+  inspector?: boolean;
+  /** Re-sync the JSON textarea (default true). */
+  json?: boolean;
 }
 
 export interface LayoutOptions {
@@ -497,6 +512,13 @@ export interface VdFlowchartOptions {
   maxNodeSize?: number;
   /** Editor plugins, installed once each at construction (see FlowchartPlugin). */
   plugins?: FlowchartPlugin[];
+  /**
+   * Run built-in layouts in `dist/layout-worker.js` via `layoutAsync()`.
+   * `true` resolves the worker next to the ESM entry; a string is used as the
+   * worker URL directly. Without Workers (SSR/jsdom) layout falls back to
+   * synchronous execution. Default false (sync `layout()`).
+   */
+  layoutInWorker?: boolean | string;
 }
 
 export class VdFlowchart {
@@ -505,6 +527,8 @@ export class VdFlowchart {
   readonly element: Element;
   readonly readonly: boolean;
   readonly gridSize: number;
+  /** The `layoutInWorker` option (false = sync layout only). */
+  readonly layoutInWorker: boolean | string;
 
   // Selection
   select(selection: { kind: 'node' | 'edge'; id: string } | null): void;
@@ -595,6 +619,12 @@ export class VdFlowchart {
 
   // Layout & Arrange (Z-Order, Align, Distribute)
   layout(mode?: LayoutMode, options?: LayoutOptions): this;
+  /**
+   * Async variant of layout(): with `layoutInWorker` on and Workers available,
+   * positions are computed in `dist/layout-worker.js`; otherwise it computes
+   * synchronously. Always resolves with the editor.
+   */
+  layoutAsync(mode?: LayoutMode, options?: LayoutOptions): Promise<this>;
   autoArrange(options?: LayoutOptions): this;
   bringToFront(targetId?: string | string[]): this;
   bringForward(targetId?: string | string[]): this;
@@ -633,6 +663,10 @@ export class VdFlowchart {
   clear(): this;
   load(data: Partial<FlowchartDocument> | string, options?: LoadOptions): this;
   toJSON(): FlowchartDocument;
+  /** Schedule a render pass; with a real frame loop at most one scene render runs per animation frame. */
+  scheduleRender(options?: RenderOptions): void;
+  /** Run any queued render immediately (synchronous); no-op when nothing is queued. */
+  flushRender(): void;
   /** Serialize visible scene to a cropped, standalone `<svg>` string. */
   exportSvg(options?: ExportSvgOptions): string;
   /** Rasterize exportSvg() through a canvas; resolves a PNG data URL. */

@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_MAX_SCALE,
+  canvasSizeOf,
   DEFAULT_MIN_SCALE,
   DEFAULT_WORLD_EXTENT,
   FLOWCHART_GRID_LINES,
@@ -65,9 +66,8 @@ export function applyViewportMethods(proto) {
   };
 
   proto.getViewportCenter = function getViewportCenter() {
-    const width = this.canvasEl.clientWidth || 800;
-    const height = this.canvasEl.clientHeight || 560;
-    return this.localToWorld(width / 2, height / 2);
+    const { width, height } = canvasSizeOf(this);
+    return this.localToWorld((width || 800) / 2, (height || 560) / 2);
   };
 
   proto.scaleAround = function scaleAround(factor, localX, localY, reason) {

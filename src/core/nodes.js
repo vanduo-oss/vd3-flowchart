@@ -10,6 +10,7 @@ import {
 } from '../mindmap.js';
 import {
   FLOWCHART_COLOR_PRESET_SET,
+  canvasSizeOf,
   FLOWCHART_DISTRIBUTE_AXES,
   FLOWCHART_NODE_ALIGNMENTS,
   FLOWCHART_PORTS,
@@ -445,8 +446,17 @@ export function guideSegments(axis, lines, box) {
 
 // Attaches the nodes methods to the editor prototype (mixin).
 export function applyNodesMethods(proto) {
+  // Cached per mutation epoch: every model mutation bumps mutationEpoch (via
+  // the emitBeforeChange/emitChange/load funnels in model.js), so the O(n+e)
+  // hidden-set computation runs once per mutation, not once per call site.
   proto.getHiddenNodeIds = function getHiddenNodeIds() {
-    return computeHiddenNodeIds(this.documentData.nodes, this.documentData.edges);
+    if (this.hiddenCache && this.hiddenCacheEpoch === this.mutationEpoch) {
+      return this.hiddenCache;
+    }
+    const hidden = computeHiddenNodeIds(this.documentData.nodes, this.documentData.edges);
+    this.hiddenCache = hidden;
+    this.hiddenCacheEpoch = this.mutationEpoch;
+    return hidden;
   };
 
   proto.getVisibleNodes = function getVisibleNodes() {
@@ -460,12 +470,19 @@ export function applyNodesMethods(proto) {
     return this.getHiddenNodeIds().has(nodeId);
   };
 
+  // Cached per mutation epoch (the map depends only on edges); read-only for
+  // every caller, so sharing one instance per epoch is safe.
   proto.getOutgoingMap = function getOutgoingMap() {
+    if (this.outgoingCache && this.outgoingCacheEpoch === this.mutationEpoch) {
+      return this.outgoingCache;
+    }
     const outgoing = new Map();
     this.documentData.edges.forEach((edge) => {
       if (!outgoing.has(edge.from.nodeId)) outgoing.set(edge.from.nodeId, []);
       outgoing.get(edge.from.nodeId).push(edge.to.nodeId);
     });
+    this.outgoingCache = outgoing;
+    this.outgoingCacheEpoch = this.mutationEpoch;
     return outgoing;
   };
 
@@ -779,8 +796,7 @@ export function applyNodesMethods(proto) {
   // Pan just enough to bring a node fully into view (with a small margin).
   proto.revealNode = function revealNode(nodeId) {
     const node = this.findNode(nodeId);
-    const width = this.canvasEl.clientWidth;
-    const height = this.canvasEl.clientHeight;
+    const { width, height } = canvasSizeOf(this);
     if (!node || !width || !height) return;
     const viewport = this.documentData.viewport;
     const margin = 32;
@@ -807,45 +823,13 @@ export function applyNodesMethods(proto) {
   proto.layout = function layout(mode = 'tree', options = {}) {
     if (this.readonly) return this;
     if (!emitBeforeChange(this, 'layout', { mode })) return this;
-    const layoutDef = getLayoutDef(mode);
-    // 'lane' stacks containers/swimlanes vertically; it is a built-in mode that
-    // deliberately stays out of LAYOUT_MODES / the toolbar select (pinned lists).
-    const resolvedMode = mode === 'lane' ? 'lane' : layoutDef ? layoutDef.mode : 'tree';
-    this.layoutMode = resolvedMode;
-    this.syncArrangeSelect();
-    const rawPositions =
-      resolvedMode === 'lane'
-        ? computeLayout(this.documentData, 'lane', options)
-        : layoutDef
-          ? layoutDef.fn(this.documentData, options)
-          : computeLayout(this.documentData, resolvedMode, options);
-    const positions =
-      rawPositions instanceof Map ? rawPositions : new Map(Object.entries(rawPositions || {}));
-    if (!positions.size) return this;
-
-    let changed = false;
-    this.documentData.nodes.forEach((node) => {
-      const next = positions.get(node.id);
-      if (!next) return;
-      const x = formatNumber(next.x);
-      const y = formatNumber(next.y);
-      if (x !== node.x || y !== node.y) {
-        node.x = x;
-        node.y = y;
-        changed = true;
-      }
-    });
-
-    const rerouted =
-      options.reroutePorts === false
-        ? false
-        : this.rerouteEdgePorts(resolvedMode === 'tree' ? options.direction || 'right' : null);
-    if (!changed && !rerouted) return this;
-
-    this.render();
-    this.emitChange('layout', { mode: resolvedMode });
-    if (options.fit) this.fitView();
-    return this;
+    const resolvedMode = resolveLayoutMode(mode);
+    return applyComputedLayout(
+      this,
+      resolvedMode,
+      options,
+      computePositionsSync(this, resolvedMode, options),
+    );
   };
 
   proto.autoArrange = function autoArrange(options = {}) {
@@ -1334,5 +1318,178 @@ export function applyNodesMethods(proto) {
     if (!nodes.length) return false;
     const shouldLock = nodes.some((node) => !node.locked);
     return this.setNodeLocked(ids, shouldLock);
+  };
+}
+
+// --- Layout application + optional worker layout ------------------------------
+// layout() and layoutAsync() share these: resolve the mode, compute positions
+// (sync or in dist/layout-worker.js), then apply them as one undoable step.
+
+// 'lane' stacks containers/swimlanes vertically; it is a built-in mode that
+// deliberately stays out of LAYOUT_MODES / the toolbar select (pinned lists).
+function resolveLayoutMode(mode) {
+  const layoutDef = getLayoutDef(mode);
+  return mode === 'lane' ? 'lane' : layoutDef ? layoutDef.mode : 'tree';
+}
+
+function computePositionsSync(editor, mode, options) {
+  if (mode === 'lane') return computeLayout(editor.documentData, 'lane', options);
+  const layoutDef = getLayoutDef(mode);
+  return layoutDef
+    ? layoutDef.fn(editor.documentData, options)
+    : computeLayout(editor.documentData, mode, options);
+}
+
+function applyComputedLayout(editor, resolvedMode, options, rawPositions) {
+  editor.layoutMode = resolvedMode;
+  editor.syncArrangeSelect();
+  const positions =
+    rawPositions instanceof Map ? rawPositions : new Map(Object.entries(rawPositions || {}));
+  if (!positions.size) return editor;
+
+  let changed = false;
+  editor.documentData.nodes.forEach((node) => {
+    const next = positions.get(node.id);
+    if (!next) return;
+    const x = formatNumber(next.x);
+    const y = formatNumber(next.y);
+    if (x !== node.x || y !== node.y) {
+      node.x = x;
+      node.y = y;
+      changed = true;
+    }
+  });
+
+  const rerouted =
+    options.reroutePorts === false
+      ? false
+      : editor.rerouteEdgePorts(resolvedMode === 'tree' ? options.direction || 'right' : null);
+  if (!changed && !rerouted) return editor;
+
+  editor.render();
+  editor.emitChange('layout', { mode: resolvedMode });
+  if (options.fit) editor.fitView();
+  return editor;
+}
+
+// Only the built-in modes can run inside the worker (it bundles the pure
+// computeLayout; plugin-registered layouts stay on the main thread).
+const WORKER_MODES = new Set(['tree', 'radial', 'grid', 'lane']);
+
+function defaultLayoutWorkerUrl() {
+  try {
+    // ESM builds keep import.meta.url (dist/index.js -> ./layout-worker.js);
+    // the CJS bundle shims import.meta to {}, so this resolves to null there.
+    const metaUrl = import.meta.url;
+    if (metaUrl) return new URL('./layout-worker.js', metaUrl).href;
+  } catch {
+    /* not an ESM context */
+  }
+  return null;
+}
+
+// Installs the `layoutInWorker` option and the async `layoutAsync()` on one
+// editor instance. Without Workers (SSR/jsdom) or without a resolvable worker
+// URL, layoutAsync computes synchronously and still resolves — the default
+// sync layout() is unchanged either way.
+export function installLayoutWorker(editor, options = {}) {
+  editor.layoutInWorker = options.layoutInWorker ?? false;
+  editor.layoutWorkerUrl =
+    typeof options.layoutInWorker === 'string' ? options.layoutInWorker : null;
+  editor.layoutWorker = null;
+  editor.layoutWorkerRequests = new Map();
+  editor.layoutWorkerSeq = 0;
+
+  editor.getLayoutWorker = () => {
+    if (editor.layoutWorker) return editor.layoutWorker;
+    const WorkerCtor = typeof globalThis.Worker === 'function' ? globalThis.Worker : null;
+    if (!editor.layoutInWorker || !WorkerCtor) return null;
+    const url = editor.layoutWorkerUrl || defaultLayoutWorkerUrl();
+    if (!url) return null;
+    try {
+      const worker = new WorkerCtor(url);
+      worker.onmessage = (event) => {
+        const data = event.data || {};
+        const pending = editor.layoutWorkerRequests.get(data.id);
+        if (!pending) return;
+        editor.layoutWorkerRequests.delete(data.id);
+        const positions = data.error ? null : new Map(data.positions || []);
+        applyComputedLayout(
+          editor,
+          pending.mode,
+          pending.options,
+          positions || computePositionsSync(editor, pending.mode, pending.options),
+        );
+        pending.resolve(editor);
+      };
+      worker.onerror = () => {
+        if (editor.layoutWorker === worker) {
+          worker.terminate();
+          editor.layoutWorker = null;
+        }
+        for (const [id, pending] of [...editor.layoutWorkerRequests.entries()]) {
+          editor.layoutWorkerRequests.delete(id);
+          applyComputedLayout(
+            editor,
+            pending.mode,
+            pending.options,
+            computePositionsSync(editor, pending.mode, pending.options),
+          );
+          pending.resolve(editor);
+        }
+      };
+      editor.layoutWorker = worker;
+      return worker;
+    } catch {
+      return null;
+    }
+  };
+
+  editor.terminateLayoutWorker = () => {
+    if (editor.layoutWorker) {
+      editor.layoutWorker.terminate();
+      editor.layoutWorker = null;
+    }
+    editor.layoutWorkerRequests.clear();
+  };
+
+  // layoutAsync(mode, options): like layout(), but computes positions in
+  // dist/layout-worker.js when layoutInWorker is on and Workers exist;
+  // resolves with the editor either way (sync fallback included).
+  editor.layoutAsync = (mode = 'tree', layoutOptions = {}) => {
+    if (editor.readonly) return Promise.resolve(editor);
+    if (!emitBeforeChange(editor, 'layout', { mode })) return Promise.resolve(editor);
+    const resolvedMode = resolveLayoutMode(mode);
+    const worker = WORKER_MODES.has(resolvedMode) ? editor.getLayoutWorker() : null;
+    if (!worker) {
+      applyComputedLayout(
+        editor,
+        resolvedMode,
+        layoutOptions,
+        computePositionsSync(editor, resolvedMode, layoutOptions),
+      );
+      return Promise.resolve(editor);
+    }
+    const id = (editor.layoutWorkerSeq += 1);
+    return new Promise((resolve) => {
+      editor.layoutWorkerRequests.set(id, { resolve, mode: resolvedMode, options: layoutOptions });
+      try {
+        worker.postMessage({
+          id,
+          documentData: editor.toJSON(),
+          mode: resolvedMode,
+          options: layoutOptions,
+        });
+      } catch {
+        editor.layoutWorkerRequests.delete(id);
+        applyComputedLayout(
+          editor,
+          resolvedMode,
+          layoutOptions,
+          computePositionsSync(editor, resolvedMode, layoutOptions),
+        );
+        resolve(editor);
+      }
+    });
   };
 }

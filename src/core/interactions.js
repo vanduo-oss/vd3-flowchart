@@ -72,6 +72,16 @@ export function applyInteractionsMethods(proto) {
     window.addEventListener('pointerup', this.handlePointerUp);
     window.addEventListener('pointerdown', this.handleOutsidePointerDown);
     window.addEventListener('resize', this.handleResize);
+    // Persistent canvas-size observer: keeps the cached canvasSize (used by
+    // viewport culling) fresh without per-render clientWidth reads.
+    if (typeof ResizeObserver === 'function') {
+      this.canvasObserver = new ResizeObserver(() => {
+        if (!this.destroyed && this.measureCanvas?.()) {
+          this.render({ inspector: false, json: false });
+        }
+      });
+      this.canvasObserver.observe(this.canvasEl);
+    }
   };
 
   proto.unbindEvents = function unbindEvents() {
@@ -98,6 +108,8 @@ export function applyInteractionsMethods(proto) {
     window.removeEventListener('pointerup', this.handlePointerUp);
     window.removeEventListener('pointerdown', this.handleOutsidePointerDown);
     window.removeEventListener('resize', this.handleResize);
+    this.canvasObserver?.disconnect();
+    this.canvasObserver = null;
   };
 
   proto.handleOutsidePointerDown = function handleOutsidePointerDown(event) {
@@ -108,6 +120,7 @@ export function applyInteractionsMethods(proto) {
 
   proto.handleResize = function handleResize() {
     if (this.destroyed) return;
+    this.measureCanvas?.();
     this.render({ inspector: false, json: false });
   };
 
@@ -1050,7 +1063,8 @@ export function applyInteractionsMethods(proto) {
       ) {
         edge.points[interaction.index] = point;
         interaction.moved = true;
-        this.render({ inspector: false, json: false });
+        // Incremental: re-render only this edge's path + handles in place.
+        this.updateEdgeElement?.(edge);
       }
       return;
     }
@@ -1089,7 +1103,8 @@ export function applyInteractionsMethods(proto) {
         node.width = next.width;
         node.height = next.height;
         this.interaction.moved = true;
-        this.render({ inspector: false, json: false });
+        // Incremental: replace only the resized node and its incident edges.
+        this.updateNodeElement?.(node);
       }
       return;
     }
@@ -1126,7 +1141,8 @@ export function applyInteractionsMethods(proto) {
         this.interaction.toPoint = snapTarget.point;
         this.interaction.toPort = snapTarget.port;
         this.interaction.previousSnap = { nodeId: snapTarget.node.id, port: snapTarget.port };
-        this.render({ inspector: false, json: false });
+        // Incremental: only the preview path moves during a connect drag.
+        this.updatePreviewEdge?.();
         return;
       }
 
@@ -1134,7 +1150,7 @@ export function applyInteractionsMethods(proto) {
       this.interaction.toPoint = world;
       this.interaction.toPort = this.interaction.toPort || 'left';
       this.interaction.previousSnap = null;
-      this.render({ inspector: false, json: false });
+      this.updatePreviewEdge?.();
       return;
     }
 
@@ -1189,7 +1205,8 @@ export function applyInteractionsMethods(proto) {
         }
       }
 
-      this.render({ inspector: false, json: false });
+      // Incremental: only the preview path moves during a reconnect drag.
+      this.updatePreviewEdge?.();
     }
   };
 

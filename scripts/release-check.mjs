@@ -8,6 +8,7 @@ const steps = [
   ['pnpm', ['run', 'stylelint']],
   ['pnpm', ['test']],
   ['pnpm', ['run', 'build']],
+  ['node', ['scripts/check-size.mjs']],
   ['pnpm', ['run', 'test:skills']],
   ['pnpm', ['run', 'test:types']],
   ['pnpm', ['run', 'test:e2e']],

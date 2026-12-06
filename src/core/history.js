@@ -13,12 +13,22 @@ export function applyHistoryMethods(proto) {
   // and are intentionally not recorded — undo is for content, not the camera.
   proto.seedHistory = function seedHistory() {
     if (!this.historyEnabled) return;
-    this.history = [{ reason: 'init', targetKey: '', snapshot: this.toJSON() }];
+    this.history = [
+      {
+        reason: 'init',
+        targetKey: '',
+        snapshot: JSON.stringify(this.toJSON(), null, 2),
+        trusted: true,
+      },
+    ];
     this.historyIndex = 0;
   };
 
-  proto.recordHistory = function recordHistory(reason) {
-    const snapshot = this.toJSON();
+  proto.recordHistory = function recordHistory(reason, snapshotText) {
+    // `snapshotText` lets emitChange reuse its one serialization per mutation.
+    // Entries recorded from the live (already normalized) document are marked
+    // trusted, so undo/redo can JSON.parse them instead of re-normalizing.
+    const snapshot = snapshotText ?? JSON.stringify(this.toJSON(), null, 2);
     const targetKey = this.selection ? `${this.selection.kind}:${this.selection.id}` : '';
     const top = this.history[this.historyIndex];
     const atTip = Boolean(top) && this.historyIndex === this.history.length - 1;
@@ -38,7 +48,7 @@ export function applyHistoryMethods(proto) {
     if (this.historyIndex < this.history.length - 1) {
       this.history.length = this.historyIndex + 1;
     }
-    this.history.push({ reason, targetKey, snapshot });
+    this.history.push({ reason, targetKey, snapshot, trusted: true });
     if (this.history.length > this.historyLimit) {
       this.history.shift();
     }
@@ -46,7 +56,10 @@ export function applyHistoryMethods(proto) {
     this.emitHistoryState(reason);
   };
 
-  proto.applyHistorySnapshot = function applyHistorySnapshot(snapshot, reason) {
+  // `trusted` (internal, set by undo/redo for entries recordHistory/seedHistory
+  // wrote from the live document) skips re-normalization: the snapshot is a
+  // JSON string of an already-normalized document, so a plain parse is enough.
+  proto.applyHistorySnapshot = function applyHistorySnapshot(snapshot, reason, trusted = false) {
     this.isApplyingHistory = true;
     this.stopTextEdit({ commit: false });
     this.activeTool = null;
@@ -54,7 +67,10 @@ export function applyHistoryMethods(proto) {
     // Preserve the current camera so undo/redo never makes the view jump.
     const currentViewport = deepClone(this.documentData.viewport);
     const previousSelection = this.selection;
-    this.documentData = normalizeDocument(snapshot, this.normalizationLimits());
+    this.documentData =
+      trusted && typeof snapshot === 'string'
+        ? JSON.parse(snapshot)
+        : normalizeDocument(snapshot, this.normalizationLimits());
     this.documentData.viewport = normalizeViewport(currentViewport, this.scaleBounds());
     this.selection = this.resolvePreservedSelection(previousSelection, true);
     this.render();
@@ -79,14 +95,16 @@ export function applyHistoryMethods(proto) {
   proto.undo = function undo() {
     if (!this.canUndo()) return this;
     this.historyIndex -= 1;
-    this.applyHistorySnapshot(this.history[this.historyIndex].snapshot, 'undo');
+    const entry = this.history[this.historyIndex];
+    this.applyHistorySnapshot(entry.snapshot, 'undo', Boolean(entry.trusted));
     return this;
   };
 
   proto.redo = function redo() {
     if (!this.canRedo()) return this;
     this.historyIndex += 1;
-    this.applyHistorySnapshot(this.history[this.historyIndex].snapshot, 'redo');
+    const entry = this.history[this.historyIndex];
+    this.applyHistorySnapshot(entry.snapshot, 'redo', Boolean(entry.trusted));
     return this;
   };
 
