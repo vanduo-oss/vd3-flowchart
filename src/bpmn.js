@@ -15,6 +15,11 @@ import {
   registerNodeType,
   svgEl,
 } from './core/model.js';
+// Side-effect import: registers the built-in node types into this module
+// graph. The /bpmn subpath is bundled as its own entry, so without this the
+// registry here would be empty and fromBpmnXml -> normalizeDocument would
+// have no default sizes to fall back to.
+import './core/nodes.js';
 
 export const BPMN_NODE_TYPES = [
   'bpmn:start-event',

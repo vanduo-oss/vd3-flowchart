@@ -379,8 +379,26 @@ export function buildPortIdsByNode(nodes) {
   return new Map((nodes || []).map((node) => [node.id, getNodePortIds(node)]));
 }
 
+// Last-resort spec so lookups never return undefined when no type has been
+// registered yet — e.g. a bundle that includes only this module (the /bpmn
+// subpath entry before its side-effect registration loads, or a bare
+// core/model.js import). Matches the registerNodeType defaults.
+const FALLBACK_NODE_SPEC = {
+  type: 'rounded-rect',
+  label: 'rounded-rect',
+  width: 180,
+  height: 96,
+  text: '',
+  resizable: true,
+  textEditable: true,
+};
+
 export function getNodeSpec(type) {
-  return nodeTypeRegistry.get(normalizeNodeType(type)) || nodeTypeRegistry.get('rounded-rect');
+  return (
+    nodeTypeRegistry.get(normalizeNodeType(type)) ||
+    nodeTypeRegistry.get('rounded-rect') ||
+    FALLBACK_NODE_SPEC
+  );
 }
 
 // --- Plugin registries -------------------------------------------------------
