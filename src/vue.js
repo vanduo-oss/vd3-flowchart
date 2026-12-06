@@ -64,7 +64,7 @@ export const VdFlowchart = defineComponent({
     /** Largest resizable-node side. Defaults to 420. Set it together with minNodeSize. */
     maxNodeSize: { type: Number, default: undefined },
   },
-  emits: ['change', 'select', 'viewport', 'connect', 'ready'],
+  emits: ['change', 'select', 'viewport', 'connect', 'ready', 'history'],
   setup(props, { emit, expose }) {
     const el = ref(null);
     let instance = null;

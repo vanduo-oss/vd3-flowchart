@@ -661,8 +661,7 @@ function normalizeEdge(rawEdge, index, nodeIds, usedIds) {
   if (!FLOWCHART_PORTS.includes(from.port) || !FLOWCHART_PORTS.includes(to.port)) return null;
 
   const legacyKind = rawEdge?.kind === 'line' ? 'line' : 'arrow';
-  const startMarker =
-    normalizeEdgeMarker(rawEdge?.startMarker) ?? (legacyKind === 'line' ? 'none' : 'none');
+  const startMarker = normalizeEdgeMarker(rawEdge?.startMarker) ?? 'none';
   const endMarker =
     normalizeEdgeMarker(rawEdge?.endMarker) ?? (legacyKind === 'line' ? 'none' : 'arrow');
 
@@ -2292,10 +2291,6 @@ export class VdFlowchart {
     this.toolbar.removeEventListener('click', this.handleToolbarClick);
     this.arrangeSelect.removeEventListener('change', this.handleArrangeChange);
     this.paletteGrid.removeEventListener('click', this.handlePaletteClick);
-    if (this.handleDeleteClick) {
-      this.deleteButton.removeEventListener('click', this.handleDeleteClick);
-      this.handleDeleteClick = null;
-    }
     if (this.handleDeleteClick) {
       this.deleteButton.removeEventListener('click', this.handleDeleteClick);
       this.handleDeleteClick = null;
