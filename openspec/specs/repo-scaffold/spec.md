@@ -8,7 +8,7 @@ publish surface for `@vanduo-oss/vd3-flowchart`.
 
 ### Requirement: package identity and exports contract
 
-The package MUST be `@vanduo-oss/vd3-flowchart`, version `1.6.1`, MIT-licensed, ESM
+The package MUST be `@vanduo-oss/vd3-flowchart`, version `2.0.0`, MIT-licensed, ESM
 (`type: "module"`), with `vue >=3.3.0` declared as a REQUIRED peer dependency
 (no `peerDependenciesMeta` optionality). It MUST set
 `publishConfig: { "access": "public" }`. The `exports` map SHALL declare `.`
@@ -41,7 +41,7 @@ The package MUST be `@vanduo-oss/vd3-flowchart`, version `1.6.1`, MIT-licensed, 
 
 - **GIVEN** the release-ready `package.json`
 - **WHEN** its publish-relevant fields are inspected
-- **THEN** `version` is `1.6.1` and `publishConfig.access` is `"public"`
+- **THEN** `version` is `2.0.0` and `publishConfig.access` is `"public"`
 
 ### Requirement: toolchain baseline
 
@@ -78,7 +78,7 @@ in `pnpm-workspace.yaml`.
 
 ### Requirement: version constant equals package version
 
-`VD_FLOWCHART_VERSION` MUST equal `package.json` `version` and MUST be `'1.6.1'`.
+`VD_FLOWCHART_VERSION` MUST equal `package.json` `version` and MUST be `'2.0.0'`.
 An automated test MUST assert that sync. There is no separate
 `component-versions.json`.
 
@@ -86,7 +86,7 @@ An automated test MUST assert that sync. There is no separate
 
 - **GIVEN** `src/core.js` and `package.json`
 - **WHEN** `VD_FLOWCHART_VERSION` is compared against `package.json` `version`
-- **THEN** both are exactly `'1.6.1'`
+- **THEN** both are exactly `'2.0.0'`
 
 ### Requirement: CI pipeline
 
@@ -147,7 +147,7 @@ are what compile. It MUST pin removed/absent members with `@ts-expect-error`.
 The repo MUST provide a Playwright harness (`playwright.config.ts`, Chromium
 only) whose `webServer` runs Python `http.server` rooted at the repo. The
 suite SHALL load the built `dist/index.js` and assert real-browser mount,
-seeded nodes/edges, `toJSON().version === '1.3.0'`, undo, and zero console
+seeded nodes/edges, `toJSON().version === '1.4.0'`, undo, and zero console
 errors.
 
 #### Scenario: harness serves the shipped artifacts
@@ -163,7 +163,7 @@ errors.
 The repo MUST ship `README.md`, `SKILL.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
 and the MIT `LICENSE`. Published files MUST be `dist`, `README.md`,
 `SKILL.md`, `CHANGELOG.md`, `LICENSE`, `recipes`, and `styles.d.ts`.
-`CHANGELOG.md` MUST carry dated `## 1.4.0`, `## 1.5.0`, `## 1.5.1`, `## 1.6.0`, and `## 1.6.1` entries. `SKILL.md` MUST carry
+`CHANGELOG.md` MUST carry dated `## 1.4.0`, `## 1.5.0`, `## 1.5.1`, `## 1.6.0`, `## 1.6.1`, and `## 2.0.0` entries. `SKILL.md` MUST carry
 Agent Skills frontmatter.
 
 #### Scenario: npm pack ships the docs and excludes internals

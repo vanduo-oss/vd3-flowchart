@@ -24,9 +24,42 @@ function resetDistDirectory() {
   mkdirSync(distDir, { recursive: true });
 }
 
-async function buildEntry(format, outfile) {
+// Additional subpath entries (./bpmn, ./yjs) build with the same contract as
+// the root entry: bundle from src/, `vue` the only external, no minify. The
+// ./yjs entry only reaches 'yjs' through a non-literal dynamic import, which
+// esbuild leaves untouched — so no extra external is ever recorded.
+const ENTRIES = [
+  { entry: 'index.js', esm: 'index.js', cjs: 'index.cjs' },
+  { entry: 'bpmn.js', esm: 'bpmn.js', cjs: 'bpmn.cjs' },
+  { entry: 'yjs.js', esm: 'yjs.js', cjs: 'yjs.cjs' },
+];
+
+// Documented exception to the "NO IIFE" contract above: dist/layout-worker.js
+// is a single IIFE bundle (src/layout-worker.js + src/layout.js, no externals)
+// because a Web Worker must be loaded from a real file. It is NOT a package
+// export subpath — it ships inside dist/ and is resolved relatively to the ESM
+// entry (import.meta.url) or passed explicitly as `layoutInWorker: '<url>'`.
+const WORKER_ENTRY = { entry: 'layout-worker.js', outfile: 'layout-worker.js' };
+
+async function buildWorkerEntry() {
   const result = await esbuild.build({
-    entryPoints: [src('index.js')],
+    entryPoints: [src(WORKER_ENTRY.entry)],
+    outfile: dist(WORKER_ENTRY.outfile),
+    bundle: true,
+    format: 'iife',
+    target: ['es2020'],
+    sourcemap: false,
+    minify: false,
+    metafile: true,
+    logLevel: 'warning',
+    external: [],
+  });
+  metafiles.push({ label: `${WORKER_ENTRY.outfile} [iife]`, metafile: result.metafile });
+}
+
+async function buildEntry(entryPoint, format, outfile) {
+  const result = await esbuild.build({
+    entryPoints: [src(entryPoint)],
     outfile: dist(outfile),
     bundle: true,
     format,
@@ -108,10 +141,13 @@ function writeMetafile() {
 async function build() {
   resetDistDirectory();
 
-  await buildEntry('esm', 'index.js');
-  await buildEntry('cjs', 'index.cjs');
+  for (const entry of ENTRIES) {
+    await buildEntry(entry.entry, 'esm', entry.esm);
+    await buildEntry(entry.entry, 'cjs', entry.cjs);
+  }
+  await buildWorkerEntry();
 
-  for (const decl of ['index.d.ts', 'core.d.ts', 'vue.d.ts']) {
+  for (const decl of ['index.d.ts', 'core.d.ts', 'vue.d.ts', 'bpmn.d.ts', 'yjs.d.ts']) {
     copyFileSync(src(decl), dist(decl));
   }
   copyFileSync(src('styles.css'), dist('vd3-flowchart.css'));
@@ -121,7 +157,7 @@ async function build() {
   const exportCount = assertExportsExist();
 
   console.log(
-    `Built @vanduo-oss/vd3-flowchart: esm + cjs; ${exportCount} export targets verified; isolation + vue-external checks passed.`,
+    `Built @vanduo-oss/vd3-flowchart: ${ENTRIES.length} entries (esm + cjs each) + dist/${WORKER_ENTRY.outfile} (IIFE worker, documented exception); ${exportCount} export targets verified; isolation + vue-external checks passed.`,
   );
 }
 

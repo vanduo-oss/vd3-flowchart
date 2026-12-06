@@ -38,6 +38,14 @@ function buildGraph(nodes, edges) {
     children.get(from).push(to);
     indegree.set(to, indegree.get(to) + 1);
   });
+  // Containers act as super-nodes in tree/radial: parentId links join the graph.
+  nodes.forEach((node) => {
+    const parentId = node?.parentId;
+    if (!parentId || parentId === node.id || !byId.has(parentId)) return;
+    if (children.get(parentId).includes(node.id)) return;
+    children.get(parentId).push(node.id);
+    indegree.set(node.id, indegree.get(node.id) + 1);
+  });
   return { byId, children, indegree };
 }
 
@@ -314,6 +322,76 @@ function gridCenters(nodes, sizeOf, options) {
   return centers;
 }
 
+// 'lane' mode: containers (nodes with parentId children, or data.container /
+// data.lane) stack vertically; their children flow in a row inside each lane.
+// Orphan nodes (no parent, not a container) sit in a top row. Lane sizes are
+// auto-grown by the editor (CONTAINER_PADDING), so this only fixes positions.
+function laneCenters(nodes, options) {
+  const startX = num(options.startX, 40);
+  const startY = num(options.startY, 40);
+  const gap = num(options.gap, 48);
+  const childGap = num(options.childGap, 24);
+  const padLeft = 16;
+  const padTop = 40;
+
+  const parentOf = new Map();
+  nodes.forEach((node) => {
+    if (node.parentId) parentOf.set(node.id, node.parentId);
+  });
+  const childIds = new Map();
+  parentOf.forEach((parentId, childId) => {
+    if (!childIds.has(parentId)) childIds.set(parentId, []);
+    childIds.get(parentId).push(childId);
+  });
+  const isContainer = (node) =>
+    (childIds.get(node.id) || []).length > 0 ||
+    node.data?.container === true ||
+    node.data?.lane === true;
+
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const sizeOf = (id) => {
+    const node = byId.get(id);
+    return { width: num(node?.width, 160), height: num(node?.height, 96) };
+  };
+  const centers = new Map();
+  const containers = nodes.filter(isContainer);
+  const orphans = nodes.filter((node) => !isContainer(node) && !parentOf.has(node.id));
+
+  // Orphan row on top.
+  let cursorX = startX;
+  const topY = startY;
+  orphans.forEach((node) => {
+    const size = sizeOf(node.id);
+    centers.set(node.id, { centerX: cursorX + size.width / 2, centerY: topY + size.height / 2 });
+    cursorX += size.width + childGap;
+  });
+  const orphanBottom = orphans.length
+    ? Math.max(...orphans.map((node) => topY + sizeOf(node.id).height))
+    : startY;
+
+  let cursorY = orphans.length ? orphanBottom + gap : startY;
+  containers.forEach((lane) => {
+    const kids = (childIds.get(lane.id) || [])
+      .map((id) => byId.get(id))
+      .filter(Boolean)
+      .sort((a, b) => a.x - b.x || a.y - b.y);
+    const laneX = startX;
+    const laneY = cursorY;
+    centers.set(lane.id, { centerX: laneX + 120, centerY: laneY + 60 });
+    let childX = laneX + padLeft;
+    const childY = laneY + padTop;
+    kids.forEach((kid) => {
+      const size = sizeOf(kid.id);
+      centers.set(kid.id, { centerX: childX + size.width / 2, centerY: childY + size.height / 2 });
+      childX += size.width + childGap;
+    });
+    const laneHeight =
+      kids.length > 0 ? padTop + Math.max(...kids.map((kid) => sizeOf(kid.id).height)) + 16 : 120;
+    cursorY += laneHeight + gap;
+  });
+  return centers;
+}
+
 export function computeLayout(documentData, mode = 'tree', options = {}) {
   const nodes = Array.isArray(documentData?.nodes) ? documentData.nodes : [];
   const edges = Array.isArray(documentData?.edges) ? documentData.edges : [];
@@ -330,6 +408,8 @@ export function computeLayout(documentData, mode = 'tree', options = {}) {
   let anchorId = nodes[0].id;
   if (mode === 'grid') {
     centers = gridCenters(nodes, sizeOf, options);
+  } else if (mode === 'lane') {
+    centers = laneCenters(nodes, options);
   } else {
     const rootOpt = options.root == null ? null : String(options.root).trim();
     const roots = pickRoots(nodes, indegree, rootOpt);

@@ -1,0 +1,49 @@
+{
+  "version": "1.3.0",
+  "viewport": { "x": 0, "y": 0, "scale": 1 },
+  "nodes": [
+    {
+      "id": "lane",
+      "type": "rect",
+      "x": 40,
+      "y": 40,
+      "width": 460,
+      "height": 220,
+      "text": "Swimlane A",
+      "data": { "container": true }
+    },
+    {
+      "id": "in-lane",
+      "type": "rounded-rect",
+      "x": 70,
+      "y": 100,
+      "width": 180,
+      "height": 96,
+      "text": "Lane step",
+      "parentId": "lane",
+      "ports": [
+        { "id": "in", "side": "left", "label": "in", "maxConnections": 1 },
+        { "id": "out", "side": "right", "label": "out" }
+      ]
+    },
+    { "id": "outside", "type": "circle", "x": 620, "y": 120, "width": 128, "height": 128, "text": "End" }
+  ],
+  "edges": [
+    {
+      "id": "lane-edge",
+      "from": { "nodeId": "in-lane", "port": "out" },
+      "to": { "nodeId": "outside", "port": "left" },
+      "kind": "arrow",
+      "startMarker": "none",
+      "endMarker": "arrow",
+      "strokeWidth": 2.25,
+      "route": "orthogonal",
+      "label": "done",
+      "data": {},
+      "points": [
+        { "x": 400, "y": 148 },
+        { "x": 520.5, "y": 184.25 }
+      ]
+    }
+  ]
+}

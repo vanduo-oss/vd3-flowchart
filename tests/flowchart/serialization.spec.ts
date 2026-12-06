@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-// Serialization contract for the flowchart core (document format 1.3.0). Runs
+// Serialization contract for the flowchart core (document format 1.4.0). Runs
 // in jsdom because VdFlowchart builds its editor shell into a real DOM element;
 // only the document model (toJSON/load) is exercised here — real rendering is a
-// Playwright concern. The `toJSON().version === '1.3.0'` pin is LOAD-BEARING:
+// Playwright concern. The `toJSON().version === '1.4.0'` pin is LOAD-BEARING:
 // the string is serialized into every user document, so a regression here
 // silently corrupts saved diagrams.
 
@@ -38,12 +38,12 @@ afterEach(() => {
 });
 
 describe('flowchart serialization — VERSION manifest sync', () => {
-  it('exposes VD_FLOWCHART_VERSION === "1.6.1"', () => {
-    expect(VD_FLOWCHART_VERSION).toBe('1.6.1');
+  it('exposes VD_FLOWCHART_VERSION === "2.0.0"', () => {
+    expect(VD_FLOWCHART_VERSION).toBe('2.0.0');
   });
 
-  it('keeps FLOWCHART_DOCUMENT_VERSION at 1.3.0', () => {
-    expect(FLOWCHART_DOCUMENT_VERSION).toBe('1.3.0');
+  it('keeps FLOWCHART_DOCUMENT_VERSION at 1.4.0', () => {
+    expect(FLOWCHART_DOCUMENT_VERSION).toBe('1.4.0');
   });
 
   it('mirrors package.json version', () => {
@@ -58,10 +58,10 @@ describe('flowchart serialization — toJSON()', () => {
     expect(Object.keys(doc).sort()).toEqual(['edges', 'nodes', 'version', 'viewport']);
   });
 
-  it('emits the load-bearing 1.3.0 version string', () => {
+  it('emits the load-bearing 1.4.0 version string', () => {
     const core = makeCore();
     // LOAD-BEARING: this exact string is persisted into user documents.
-    expect(core.toJSON().version).toBe('1.3.0');
+    expect(core.toJSON().version).toBe('1.4.0');
   });
 
   it('serializes nodes and edges added through the model', () => {
@@ -90,7 +90,7 @@ describe('flowchart serialization — toJSON()', () => {
     doc.nodes.push({ id: 'ghost' });
 
     const fresh = core.toJSON();
-    expect(fresh.version).toBe('1.3.0');
+    expect(fresh.version).toBe('1.4.0');
     expect(fresh.nodes).toHaveLength(1);
     expect(fresh.nodes[0].id).toBe(node.id);
     expect(fresh.nodes[0].text).toBe('Original');
@@ -158,12 +158,12 @@ describe('flowchart serialization — backward compatibility (frozen 1.x fixture
     expect(line.label).toBe('next');
   });
 
-  it('re-serializes the loaded 1.x document as version 1.3.0 with no collapsed keys', () => {
+  it('re-serializes the loaded 1.x document as version 1.4.0 with no collapsed keys', () => {
     const core = makeCore();
     core.load(fixtureDoc);
     // LOAD-BEARING: an old document round-trips forward, never backward.
     const doc = core.toJSON();
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
     expect(doc.nodes.some((node: Record<string, unknown>) => 'collapsed' in node)).toBe(false);
   });
 
@@ -191,7 +191,7 @@ describe('flowchart serialization — bounded deserialization (untrusted documen
     const doc = core.toJSON();
     expect(doc.nodes).toHaveLength(MAX_NODES);
     // LOAD-BEARING: truncation must not disturb the serialized version.
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
   }, 60000);
 
   it('truncates edges beyond MAX_EDGES without throwing', () => {
@@ -223,7 +223,7 @@ describe('flowchart serialization — bounded deserialization (untrusted documen
 
     expect(doc.nodes.map((n: { id: string }) => n.id)).toEqual([a.id, b.id]);
     expect(doc.edges).toHaveLength(1);
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
   });
 });
 
@@ -235,8 +235,8 @@ describe('document validation preserves current work', () => {
     '{"nodes":{}}',
     '{"edges":42}',
     '{"version":"2.0.0"}',
-    '{"version":"1.3.1"}',
-    '{"version":"1.4.0"}',
+    '{"version":"1.4.1"}',
+    '{"version":"1.5.0"}',
     '{"version":"unknown"}',
   ])('rejects %s atomically', (input) => {
     const core = makeCore();
@@ -255,8 +255,8 @@ describe('document validation preserves current work', () => {
     expect(core.toJSON().version).toBe(FLOWCHART_DOCUMENT_VERSION);
   });
 
-  it.each(['1', '1.2', 1.2, '1.1.0', '1.2.0', '1.2.1'])(
-    'accepts legacy 1.x version %j',
+  it.each(['1', '1.2', 1.2, '1.1.0', '1.2.0', '1.2.1', '1.3.0', '1.3.1', '1.4.0'])(
+    'accepts legacy 1.x version %j (load accepts 1.1 through 1.4.0)',
     (version) => {
       const core = makeCore();
       expect(() =>
@@ -281,14 +281,14 @@ describe('document validation preserves current work', () => {
 });
 
 describe('deep zoom does not change the document format', () => {
-  it('stores a wide scale as a plain number on version 1.3.0', () => {
+  it('stores a wide scale as a plain number on version 1.4.0', () => {
     const core = makeCore({ minScale: 0.05, maxScale: 20, minNodeSize: 6, maxNodeSize: 4800 });
     core.setViewport({ x: 12, y: 8, scale: 0.05 });
     core.addNode({ type: 'rect', width: 6, height: 6, text: 'Tiny' });
     const doc = core.toJSON();
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
     expect(doc.version).not.toBe(VD_FLOWCHART_VERSION);
-    expect(FLOWCHART_DOCUMENT_VERSION).toBe('1.3.0');
+    expect(FLOWCHART_DOCUMENT_VERSION).toBe('1.4.0');
     expect(doc.viewport.scale).toBe(0.05);
     const reloaded = makeCore({
       minScale: 0.05,
@@ -297,7 +297,7 @@ describe('deep zoom does not change the document format', () => {
       maxNodeSize: 4800,
     });
     reloaded.load(doc);
-    expect(reloaded.toJSON().version).toBe('1.3.0');
+    expect(reloaded.toJSON().version).toBe('1.4.0');
     expect(reloaded.toJSON().viewport.scale).toBe(0.05);
     expect(reloaded.toJSON().nodes[0]).toMatchObject({ width: 6, height: 6 });
   });

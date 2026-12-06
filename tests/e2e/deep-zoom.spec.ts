@@ -26,7 +26,7 @@ test.describe('deep zoom — built dist renders the opt-in range', () => {
 
   test('keeps micro and large nodes and frames one node', async ({ page }) => {
     const doc = await page.evaluate(() => (window as unknown as DeepZoomWindow).toJSON());
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
     const micro = doc.nodes.find((node) => node.id === 'a');
     const large = doc.nodes.find((node) => node.id === 'large');
     expect(micro).toMatchObject({ width: 6, height: 6 });

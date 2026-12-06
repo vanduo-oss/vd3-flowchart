@@ -15,6 +15,9 @@ context: |
   Preserve old fixtures and reject unsupported future formats before mutation.
   Tests: vitest + @vue/test-utils + jsdom, Playwright smoke against built dist/,
   tsc type tests via package self-reference.
+  Documented exception (change 2026-12-06-v2-performance): dist/layout-worker.js
+  is the single IIFE entry (web-worker bundle for layoutInWorker); the package
+  itself stays single-entry esm+cjs with only vue external.
   vd3-cbun is READ-ONLY reference. Do not publish openspec/ to npm.
 
 rules:

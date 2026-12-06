@@ -22,12 +22,20 @@ const EDITOR_OPTION_KEYS = [
   'historyLimit',
   'keyboardShortcuts',
   'snapGuides',
+  'snapToGrid',
+  'gridLines',
+  'theme',
+  'labels',
+  'canConnect',
+  'autoJunction',
   'minimap',
   'autoLayout',
   'minScale',
   'maxScale',
   'minNodeSize',
   'maxNodeSize',
+  'plugins',
+  'layoutInWorker',
 ];
 
 export const VdFlowchart = defineComponent({
@@ -51,6 +59,18 @@ export const VdFlowchart = defineComponent({
     keyboardShortcuts: { type: String, default: 'mindmap' },
     /** Snap dragged nodes to other nodes' edges and centres (default true). */
     snapGuides: { type: Boolean, default: true },
+    /** Additionally snap dragged nodes to the grid (default false). */
+    snapToGrid: { type: Boolean, default: false },
+    /** Background grid lines: 'none' | 'minor' | 'major' (default 'minor'). */
+    gridLines: { type: String, default: 'minor' },
+    /** Color theme: 'light' | 'dark' | 'auto' (sets data-theme on the shell). */
+    theme: { type: String, default: undefined },
+    /** UI string overrides for i18n (see FLOWCHART_DEFAULT_LABELS). */
+    labels: { type: Object, default: undefined },
+    /** Connection validation hook: canConnect(from, to) -> boolean. */
+    canConnect: { type: Function, default: undefined },
+    /** Auto-insert a junction node when edges cross (default false). */
+    autoJunction: { type: Boolean, default: false },
     /** Show the overview minimap in the canvas corner (default true). */
     minimap: { type: Boolean, default: true },
     /** Re-run the current layout after keyboard or handle insertions (default false). */
@@ -63,8 +83,12 @@ export const VdFlowchart = defineComponent({
     minNodeSize: { type: Number, default: undefined },
     /** Largest resizable-node side. Defaults to 420. Set it together with minNodeSize. */
     maxNodeSize: { type: Number, default: undefined },
+    /** Editor plugins: `{ install(editor, api) }` objects or bare functions. */
+    plugins: { type: Array, default: () => [] },
+    /** Run built-in layouts in dist/layout-worker.js via layoutAsync(); false keeps sync layout(). */
+    layoutInWorker: { type: [Boolean, String], default: false },
   },
-  emits: ['change', 'select', 'viewport', 'connect', 'ready'],
+  emits: ['change', 'select', 'viewport', 'connect', 'ready', 'history'],
   setup(props, { emit, expose }) {
     const el = ref(null);
     let instance = null;
@@ -133,6 +157,7 @@ export const VdFlowchart = defineComponent({
       canUndo: () => Boolean(instance?.canUndo()),
       canRedo: () => Boolean(instance?.canRedo()),
       layout: (mode, options) => instance?.layout(mode, options),
+      layoutAsync: (mode, options) => instance?.layoutAsync(mode, options) ?? Promise.resolve(null),
       fitNode: (nodeId, padding) => instance?.fitNode(nodeId, padding),
       setNodeColor: (nodeId, colorOrPatch) => instance?.setNodeColor(nodeId, colorOrPatch) ?? null,
       setEdgeColor: (edgeId, color) => instance?.setEdgeColor(edgeId, color) ?? null,
@@ -152,6 +177,17 @@ export const VdFlowchart = defineComponent({
       pasteSelection: () => instance?.pasteSelection() ?? null,
       cutSelection: () => Boolean(instance?.cutSelection()),
       exportSvg: (options) => instance?.exportSvg(options) ?? '',
+      exportPng: (options) =>
+        instance?.exportPng?.(options) ?? Promise.reject(new Error('no editor')),
+      print: (options) => Boolean(instance?.print?.(options)),
+      importMermaid: (text) => instance?.importMermaid?.(text) ?? null,
+      importDot: (text) => instance?.importDot?.(text) ?? null,
+      toMermaid: (options) => instance?.toMermaid?.(options) ?? '',
+      attachProvider: (provider) => instance?.attachProvider?.(provider) ?? instance,
+      detachProvider: () => instance?.detachProvider?.(),
+      zoomToSelection: () => instance?.zoomToSelection?.(),
+      find: (text) => instance?.find?.(text) ?? [],
+      markHistory: (label) => instance?.markHistory?.(label),
     });
 
     return () => h('div', { ref: el, class: 'vd-flowchart' });

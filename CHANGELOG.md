@@ -2,6 +2,82 @@
 
 All notable changes to `@vanduo-oss/vd3-flowchart` are documented here.
 
+## 2.0.0 — 2026-12-06
+
+Package version 1.6.1 → 2.0.0 (`VD_FLOWCHART_VERSION` is `'2.0.0'`). Document
+format `FLOWCHART_DOCUMENT_VERSION` 1.3.0 → 1.4.0: default node/edge payloads
+are unchanged and only the serialized `version` field moved; the new optional
+fields (`node.parentId`, `node.ports`, `edge.points`) are still written only
+when set, and `load()` accepts document versions 1.1 through 1.4.0.
+
+### Added
+
+- **Core module split + plugin API** — `src/core.js` is now a thin re-export over
+  `src/core/*` modules with the public surface invariant (class name, methods,
+  events, props, `vd-flowchart-*` DOM classes, serialization — pinned by an
+  introspection spec). Plugin registries: `registerNodeType` /
+  `registerEdgeRoute` / `registerLayout` / `registerTool`, a `plugins` array on
+  the core constructor and the `VdFlowchart` prop, and `beforeChange` /
+  `afterRender` / `beforeExport` middleware (`beforeChange` returning `false`
+  cancels the mutation). Built-ins register through the same API; unknown node
+  types fall back to `rounded-rect` with a `loadWarnings` entry.
+- **Clean-room icons** — all toolbar/palette icons are first-party 24×24
+  `currentColor` SVGs from `src/core/icons.js`; zero third-party icon path data
+  ships in the package.
+- **Document migrators** — `registerMigration(from, to, fn)` +
+  `migrateDocument(json) -> { document, warnings }` and
+  `load(data, { migrate: true })` walking the chain within the same major
+  (unknown majors still throw before any mutation; default `migrate: false`
+  unchanged). A built-in `1.3.0` → `1.4.0` migrator (identity + version field)
+  ships with this release, plus the versioned fixture
+  `tests/fixtures/flowchart-doc-1.4.json`.
+- **Ports v2** — node-type port lists with `label` / `maxConnections` and per-node
+  `node.ports` overrides; multiplicity enforced in `addEdge` / `updateEdge`
+  (rejected connections emit `connect` with `{ error: 'port-full', edge: null }`);
+  `canConnect(from, to)` hook; labeled port handles. Default four side ports unchanged.
+- **Edge waypoints** — `edge.points` draggable handles on selected edges; all routes
+  pass through the points; double-click inserts on waypoint edges, Alt-drag deletes.
+- **Routing** — obstacle-aware orthogonal routing (all node rects padded), built-in
+  `'step'` and `'bus'` routes in `FLOWCHART_EDGE_ROUTES`, optional `autoJunction`.
+- **Containers / swimlanes** — `node.parentId` lane rendering (header, auto-grow,
+  collapse, lock with drag clamping, group drag) and `layout('lane')`.
+- **Interop** — `importMermaid` / `toMermaid` / `importDot` subset parsers with
+  line-numbered errors, system clipboard under `application/vnd.vd3-flowchart+json`
+  (internal fallback), `exportPng()` via canvas, `print()`.
+- **`./bpmn` subpath** — BPMN stencil (`installBpmn`, `bpmnPlugin`) and BPMN 2.0 XML
+  subset in/out; no new runtime dependencies.
+- **Collaboration seam** — `attachProvider` / `detachProvider` / `applyRemote` /
+  `setPresence` with presence cursors in the overlay layer; **`./yjs` subpath**
+  binding a Y.Doc via dynamic `import('yjs')` only (`yjs` is an optional peer).
+- **UX options** — `snapToGrid`, `gridLines` (`none`/`minor`/`major`), `zoomToSelection()`,
+  `find(text)` with highlights, `markHistory(label)`, `theme` prop, `labels` i18n;
+  all exposed as core options and Vue props.
+- **Performance** — render-only viewport culling via a uniform-grid spatial index
+  (model, `toJSON()`, outline, minimap, keyboard, and `exportSvg()` default scope
+  still cover the full graph; `exportSvg({ scope: 'viewport' })` is additive),
+  rAF-batched `scheduleRender` with per-epoch caches and incremental edge updates,
+  `dist/layout-worker.js` + `layoutInWorker` / `layoutAsync` with sync fallback.
+  Gated by `tests/e2e/perf.spec.ts` budgets and `scripts/check-size.mjs` gzip
+  budgets in `pnpm release:check`. Measured on Apple M4 + Chromium 1280×720
+  (5-trial medians, budgets in parentheses) at 1k / 5k / 10k nodes: initial
+  render+layout 30 / 144 / 282 ms (900 / 1600 / 2500), label-edit commit
+  18 / 18 / 28 ms (60 / 90 / 120), pan frame 16.7 ms (33), undo 4 / 16 / 48 ms
+  (80 / 120 / 150).
+
+### Backwards compatibility
+
+- Every 1.6.1 export, `VdFlowchartCore` method, event, Vue prop, and DOM class —
+  including all `vd-flowchart-*` classes — is unchanged (pinned by the
+  module-split introspection spec and the untouched 1.6.1 test suites).
+- Default serialization is byte-stable against document format 1.3.0 except the
+  `version` field, which `toJSON()` now writes as `'1.4.0'`; default node/edge
+  payloads are unchanged and the v2 fields appear only when set.
+- `load()` accepts document versions 1.1 through 1.4.0 (the frozen 1.1 and 1.3
+  fixtures still load); versions newer than 1.4.0 are still rejected atomically
+  before any mutation.
+- `vue >= 3.3.0` remains the only required peer; `yjs` stays an optional peer
+  loaded via the `./yjs` subpath's dynamic import only.
+
 ## 1.6.1 — 2026-11-29
 
 ### Added
