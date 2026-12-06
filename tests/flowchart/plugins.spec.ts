@@ -218,6 +218,36 @@ describe('plugin API — plugins option (core) and prop (Vue)', () => {
     expect(core.element.querySelector('[data-node-type="opt-test"]')).not.toBeNull();
   });
 
+  it('keeps plugin-typed nodes from the constructor data (plugins install before normalize)', () => {
+    const plugin = {
+      install(_editor: AnyCore, api: Record<string, unknown>) {
+        api.registerNodeType({
+          type: 'ctor-data-test',
+          defaultSize: { width: 120, height: 70, text: 'Ctor' },
+          shape: () => ({
+            tag: 'polygon',
+            attrs: { points: '30,0 90,0 120,35 90,70 30,70 0,35' },
+          }),
+        });
+      },
+    };
+    const core = makeCore({
+      plugins: [plugin],
+      data: {
+        nodes: [{ id: 'n1', type: 'ctor-data-test', x: 0, y: 0 }],
+        edges: [],
+      },
+    });
+    // The type survived normalization (not flattened to rounded-rect) and the
+    // plugin shape rendered.
+    expect(core.findNode('n1').type).toBe('ctor-data-test');
+    expect(core.findNode('n1').width).toBe(120);
+    expect(core.findNode('n1').height).toBe(70);
+    const shape = core.element.querySelector('[data-node-id="n1"] .vd-flowchart-node-shape');
+    expect(shape?.tagName.toLowerCase()).toBe('polygon');
+    expect(shape?.getAttribute('class')).toContain('vd-flowchart-node-shape--ctor-data-test');
+  });
+
   it('threads the plugins prop through the Vue wrapper', () => {
     const plugin = {
       install(_editor: AnyCore, api: Record<string, unknown>) {

@@ -76,7 +76,10 @@ export class VdFlowchart {
     this.maxScale = scaleBounds.max;
     this.minNodeSize = sizeBounds.min;
     this.maxNodeSize = sizeBounds.max;
-    this.documentData = normalizeDocument(options.data || {}, { scaleBounds, sizeBounds });
+    // Assigned after installPlugins() below: plugins must be able to register
+    // their node types before the initial document is normalized, otherwise
+    // plugin-typed nodes in `options.data` flatten to rounded-rect.
+    this.documentData = null;
     this.listeners = {};
     this.selection = null;
     this.selectedNodeIds = new Set();
@@ -176,6 +179,9 @@ export class VdFlowchart {
     this.handleOutsidePointerDown = this.handleOutsidePointerDown.bind(this);
 
     installPlugins(this, options.plugins);
+    // Plugins are installed first (see above), so their registered types
+    // survive normalization of the initial document.
+    this.documentData = normalizeDocument(options.data || {}, { scaleBounds, sizeBounds });
     // v2 features attach as instance members (prototype surface stays pinned).
     installFeatures(this, options);
     // v2 performance members: rAF-batched renders, render-only viewport
