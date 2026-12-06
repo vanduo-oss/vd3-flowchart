@@ -24,7 +24,15 @@ function makeCore(options: Record<string, unknown> = {}): AnyCore {
 
 function twoNodes(core: AnyCore) {
   const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 180, height: 96, text: 'A' });
-  const b = core.addNode({ id: 'b', type: 'rect', x: 500, y: 200, width: 180, height: 96, text: 'B' });
+  const b = core.addNode({
+    id: 'b',
+    type: 'rect',
+    x: 500,
+    y: 200,
+    width: 180,
+    height: 96,
+    text: 'B',
+  });
   return { a, b };
 }
 
@@ -49,7 +57,7 @@ afterEach(() => {
 describe('waypoints — serialization and rendering', () => {
   it('renders square handles for each point on a selected edge only', () => {
     const core = makeCore();
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     const edge = core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -74,11 +82,7 @@ describe('waypoints — serialization and rendering', () => {
 
   it('does not render handles in readonly mode', () => {
     const core = makeCore({ readonly: true });
-    const { a, b } = twoNodes(core);
-    const edge = core.addEdge
-      ? null
-      : null;
-    void edge;
+    twoNodes(core);
     core.load({
       nodes: [
         { id: 'a', type: 'rect', x: 0, y: 0 },
@@ -95,13 +99,11 @@ describe('waypoints — serialization and rendering', () => {
     });
     core.selectEdge('e');
     expect(core.element.querySelectorAll('.vd-flowchart-waypoint')).toHaveLength(0);
-    void a;
-    void b;
   });
 
   it('waypoints are excluded from exportSvg', () => {
     const core = makeCore();
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     const edge = core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -116,7 +118,7 @@ describe('waypoints — serialization and rendering', () => {
 describe('waypoints — routes pass through the points', () => {
   it('straight route becomes a polyline through the points', () => {
     const core = makeCore();
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     const edge = core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -131,7 +133,7 @@ describe('waypoints — routes pass through the points', () => {
 
   it('curve route smooths through the points (bezier commands)', () => {
     const core = makeCore();
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -150,7 +152,7 @@ describe('waypoints — routes pass through the points', () => {
 
   it('orthogonal route bends through the points', () => {
     const core = makeCore();
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -164,7 +166,7 @@ describe('waypoints — routes pass through the points', () => {
 
   it('step and bus routes pass through the points', () => {
     const core = makeCore();
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     for (const route of ['step', 'bus']) {
       const edge = core.addEdge({
         from: { nodeId: 'a', port: 'right' },
@@ -182,13 +184,22 @@ describe('waypoints — routes pass through the points', () => {
 describe('waypoints — drag / insert / delete interactions', () => {
   function canvasRect(core: AnyCore) {
     core.canvasEl.getBoundingClientRect = () =>
-      ({ x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 560, width: 800, height: 560 }) as DOMRect;
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 560,
+        width: 800,
+        height: 560,
+      }) as DOMRect;
   }
 
   it('dragging a handle moves the point and persists it in toJSON', () => {
     const core = makeCore();
     canvasRect(core);
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     const edge = core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -216,7 +227,7 @@ describe('waypoints — drag / insert / delete interactions', () => {
   it('drag snapToGrid rounds the dragged point to the grid', () => {
     const core = makeCore({ snapToGrid: true, gridSize: 24 });
     canvasRect(core);
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     const edge = core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -233,7 +244,7 @@ describe('waypoints — drag / insert / delete interactions', () => {
   it('double-click on a segment of a waypoint edge inserts a point; plain dblclick keeps the label editor', () => {
     const core = makeCore();
     canvasRect(core);
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     const withPoints = core.addEdge({
       id: 'wp',
       from: { nodeId: 'a', port: 'right' },
@@ -249,10 +260,18 @@ describe('waypoints — drag / insert / delete interactions', () => {
       stopPropagation() {},
     } as unknown as MouseEvent);
     expect(core.toJSON().edges[0].points).toHaveLength(2);
-    expect(core.toJSON().edges[0].points.some((p: { x: number; y: number }) => p.x === 350 && p.y === 100)).toBe(true);
+    expect(
+      core
+        .toJSON()
+        .edges[0].points.some((p: { x: number; y: number }) => p.x === 350 && p.y === 100),
+    ).toBe(true);
 
     // A fresh edge without points keeps the 1.6.1 label editor on dblclick.
-    const plain = core.addEdge({ id: 'plain', from: { nodeId: 'a', port: 'bottom' }, to: { nodeId: 'b', port: 'top' } });
+    const plain = core.addEdge({
+      id: 'plain',
+      from: { nodeId: 'a', port: 'bottom' },
+      to: { nodeId: 'b', port: 'top' },
+    });
     void plain;
     const plainHit = core.element.querySelector('[data-edge-id="plain"] .vd-flowchart-edge-hit')!;
     core.handleDoubleClick({
@@ -269,7 +288,7 @@ describe('waypoints — drag / insert / delete interactions', () => {
   it('Alt-drag on a handle deletes the point', () => {
     const core = makeCore();
     canvasRect(core);
-    const { a, b } = twoNodes(core);
+    twoNodes(core);
     const edge = core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },

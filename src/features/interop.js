@@ -28,7 +28,7 @@ function escapeXml(value) {
 function quoteMermaidLabel(label) {
   const text = String(label ?? '');
   if (!text) return '""';
-  if (/[\[\](){}|>"#]/.test(text)) return `"${text.replace(/"/g, '#quot;')}"`;
+  if (/[\][(){}|>"#]/.test(text)) return `"${text.replace(/"/g, '#quot;')}"`;
   return text;
 }
 
@@ -119,7 +119,9 @@ function parseConnector(rest, line) {
   if (rest.startsWith('--')) {
     const match = /^--\s*([^>]*?)\s*-->/.exec(rest);
     if (match) return { kind: 'arrow', label: match[1].trim(), length: match[0].length };
-    throw new Error(`Mermaid parse error (line ${line}): unsupported connector "${rest.slice(0, 12)}".`);
+    throw new Error(
+      `Mermaid parse error (line ${line}): unsupported connector "${rest.slice(0, 12)}".`,
+    );
   }
   return null;
 }
@@ -144,7 +146,7 @@ export function parseMermaid(text) {
   const edgeIds = new Set();
   const stack = []; // subgraph contexts
 
-  const ensureNode = (endpoint, line) => {
+  const ensureNode = (endpoint) => {
     if (!nodeIds.has(endpoint.id)) {
       nodeIds.add(endpoint.id);
       const parent = stack.length ? stack[stack.length - 1].id : null;
@@ -188,13 +190,15 @@ export function parseMermaid(text) {
     if (!stmt || stmt.startsWith('%%')) return;
     const header = /^\s*(graph|flowchart)\s+(LR|TD|BT|RL)\b/i.exec(stmt);
     if (header) {
-      if (headerSeen) throw new Error(`Mermaid parse error (line ${line}): duplicate graph header.`);
+      if (headerSeen)
+        throw new Error(`Mermaid parse error (line ${line}): duplicate graph header.`);
       headerSeen = true;
       direction = header[2].toUpperCase();
       return;
     }
     if (/^end\b/i.test(stmt)) {
-      if (!stack.length) throw new Error(`Mermaid parse error (line ${line}): "end" without subgraph.`);
+      if (!stack.length)
+        throw new Error(`Mermaid parse error (line ${line}): "end" without subgraph.`);
       stack.pop();
       return;
     }
@@ -207,7 +211,8 @@ export function parseMermaid(text) {
       if (!/^[A-Za-z0-9_][\w-]*$/.test(id)) {
         throw new Error(`Mermaid parse error (line ${line}): bad subgraph id "${id}".`);
       }
-      if (nodeIds.has(id)) throw new Error(`Mermaid parse error (line ${line}): duplicate id "${id}".`);
+      if (nodeIds.has(id))
+        throw new Error(`Mermaid parse error (line ${line}): duplicate id "${id}".`);
       nodeIds.add(id);
       const parent = stack.length ? stack[stack.length - 1].id : null;
       const node = { id, type: 'rect', x: 0, y: 0, text: title || id, data: { container: true } };
@@ -221,20 +226,24 @@ export function parseMermaid(text) {
     const dashIndex = stmt.indexOf('--');
     if (dashIndex === -1) {
       const endpoint = parseEndpoint(stmt, line);
-      ensureNode(endpoint, line);
+      ensureNode(endpoint);
       return;
     }
-    let leftRaw = stmt.slice(0, dashIndex);
+    const leftRaw = stmt.slice(0, dashIndex);
     let rest = stmt.slice(dashIndex);
-    let leftId = ensureNode(parseEndpoint(leftRaw, line), line);
+    let leftId = ensureNode(parseEndpoint(leftRaw, line));
     while (rest) {
       const conn = parseConnector(rest, line);
-      if (!conn) throw new Error(`Mermaid parse error (line ${line}): bad edge near "${rest.slice(0, 12)}".`);
+      if (!conn)
+        throw new Error(
+          `Mermaid parse error (line ${line}): bad edge near "${rest.slice(0, 12)}".`,
+        );
       rest = rest.slice(conn.length);
       const nextDash = rest.indexOf('--');
       const rightRaw = (nextDash === -1 ? rest : rest.slice(0, nextDash)).trim();
-      if (!rightRaw) throw new Error(`Mermaid parse error (line ${line}): edge is missing a target.`);
-      const rightId = ensureNode(parseEndpoint(rightRaw, line), line);
+      if (!rightRaw)
+        throw new Error(`Mermaid parse error (line ${line}): edge is missing a target.`);
+      const rightId = ensureNode(parseEndpoint(rightRaw, line));
       addEdge(leftId, rightId, conn, line);
       leftId = rightId;
       rest = nextDash === -1 ? '' : rest.slice(nextDash);
@@ -242,10 +251,14 @@ export function parseMermaid(text) {
   });
 
   if (!headerSeen) {
-    throw new Error('Mermaid parse error (line 1): expected "graph LR|TD|BT|RL" or "flowchart ...".');
+    throw new Error(
+      'Mermaid parse error (line 1): expected "graph LR|TD|BT|RL" or "flowchart ...".',
+    );
   }
   if (stack.length) {
-    throw new Error(`Mermaid parse error: subgraph "${stack[stack.length - 1].id}" is missing "end".`);
+    throw new Error(
+      `Mermaid parse error: subgraph "${stack[stack.length - 1].id}" is missing "end".`,
+    );
   }
 
   const document = {
@@ -270,9 +283,7 @@ export function parseMermaid(text) {
 // Emit the same mermaid subset from a document.
 export function toMermaid(doc, options = {}) {
   const document = doc?.nodes ? doc : normalizeDocument(doc || {});
-  const direction = ['LR', 'TD', 'BT', 'RL'].includes(options.direction)
-    ? options.direction
-    : 'LR';
+  const direction = ['LR', 'TD', 'BT', 'RL'].includes(options.direction) ? options.direction : 'LR';
   const lines = [`graph ${direction}`];
   const nodes = document.nodes || [];
   const edges = document.edges || [];
@@ -292,16 +303,20 @@ export function toMermaid(doc, options = {}) {
     lines.push(`  ${nodeShape(node)}`);
   };
 
-  nodes.filter((node) => containers.has(node.id)).forEach((container) => {
-    lines.push(`  subgraph ${container.id}[${quoteMermaidLabel(container.text || container.id)}]`);
-    nodes
-      .filter((node) => node.parentId === container.id)
-      .forEach((child) => {
-        emitNode(child);
-      });
-    lines.push('  end');
-    emitted.add(container.id);
-  });
+  nodes
+    .filter((node) => containers.has(node.id))
+    .forEach((container) => {
+      lines.push(
+        `  subgraph ${container.id}[${quoteMermaidLabel(container.text || container.id)}]`,
+      );
+      nodes
+        .filter((node) => node.parentId === container.id)
+        .forEach((child) => {
+          emitNode(child);
+        });
+      lines.push('  end');
+      emitted.add(container.id);
+    });
   nodes.filter((node) => !node.parentId && !emitted.has(node.id)).forEach(emitNode);
 
   edges.forEach((edge) => {
@@ -398,7 +413,7 @@ export function parseDot(text) {
   const edges = [];
   const nodeIds = new Set();
 
-  const ensureNode = (id, attrs, line) => {
+  const ensureNode = (id, attrs) => {
     if (!nodeIds.has(id)) {
       nodeIds.add(id);
       const shape = attrs?.shape ? DOT_SHAPES[String(attrs.shape).toLowerCase()] : null;
@@ -424,7 +439,7 @@ export function parseDot(text) {
       const match = /^([A-Za-z0-9_".][\w."-]*)\s*(?:\[(.*)\])?$/.exec(parts[0].trim());
       if (!match) throw new Error(`DOT parse error (line ${line}): cannot parse "${stmt}".`);
       const id = match[1].replace(/^"|"$/g, '');
-      ensureNode(id, parseDotAttrs(match[2]), line);
+      ensureNode(id, parseDotAttrs(match[2]));
       return;
     }
     // edge chain: id -> id -> id with optional attrs on the last segment
@@ -446,9 +461,13 @@ export function parseDot(text) {
       if (!fromMatch || !toMatch) {
         throw new Error(`DOT parse error (line ${line}): bad edge endpoint in "${stmt}".`);
       }
-      const fromId = ensureNode(fromMatch[1].replace(/^"|"$/g, ''), parseDotAttrs(fromMatch[2]), line);
+      const fromId = ensureNode(
+        fromMatch[1].replace(/^"|"$/g, ''),
+        parseDotAttrs(fromMatch[2]),
+        line,
+      );
       const toAttrs = parseDotAttrs(toMatch[2]);
-      const toId = ensureNode(toMatch[1].replace(/^"|"$/g, ''), toAttrs, line);
+      const toId = ensureNode(toMatch[1].replace(/^"|"$/g, ''), toAttrs);
       const isLine = (connector || '->') === '--' || !directed;
       edges.push({
         id: `e-${fromId}-${toId}-${edges.length}`,
@@ -504,12 +523,9 @@ export async function writeSystemClipboard(editor) {
     version: FLOWCHART_DOCUMENT_VERSION,
     viewport: { x: 0, y: 0, scale: 1 },
     nodes:
-      payload.kind === 'nodes'
-        ? payload.data.nodes
-        : payload.kind === 'node'
-          ? [payload.data]
-          : [],
-    edges: payload.kind === 'nodes' ? payload.data.edges : payload.kind === 'edge' ? [payload.data] : [],
+      payload.kind === 'nodes' ? payload.data.nodes : payload.kind === 'node' ? [payload.data] : [],
+    edges:
+      payload.kind === 'nodes' ? payload.data.edges : payload.kind === 'edge' ? [payload.data] : [],
   };
   const json = JSON.stringify(doc);
   try {

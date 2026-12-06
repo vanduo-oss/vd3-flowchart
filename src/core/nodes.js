@@ -25,7 +25,6 @@ import {
   getNodePorts,
   getNodeSpec,
   getPortEntry,
-  isContainerNode,
   isNodeTextEditable,
   isPlainObject,
   normalizeColorPreset,
@@ -500,7 +499,11 @@ export function applyNodesMethods(proto) {
     const next = Boolean(collapsed);
     if (Boolean(node.collapsed) === next) return false;
     // Containers (parentId children) collapse too — generalized 1.6.1 semantics.
-    if (next && !this.getChildNodes(node.id).length && !getChildrenByParent(this.documentData.nodes, node.id).length) {
+    if (
+      next &&
+      !this.getChildNodes(node.id).length &&
+      !getChildrenByParent(this.documentData.nodes, node.id).length
+    ) {
       return false;
     }
     if (!emitBeforeChange(this, 'node:collapse', { nodeId: node.id, collapsed: next })) {

@@ -81,12 +81,72 @@ describes the package release. Do not replace document versions with app version
 
 ## Canvas options
 
-`snapGuides` (default true) snaps drags to alignment guides; `minimap`
+`snapGuides` (default true) snaps drags to alignment guides; `snapToGrid`
+(default false) additionally rounds drags to the grid; `gridLines` selects the
+background grid (`'minor'` default, `'major'`, or `'none'`); `minimap`
 (default true) shows the overview; `autoLayout` (default false) re-runs the
-current tree or radial layout after insertions. Saved JSON uses document
+current tree or radial layout after insertions; `theme` sets `data-theme` on
+the shell (`'light'`, `'dark'`, `'auto'`); `labels` overrides chrome strings
+for i18n (defaults in `FLOWCHART_DEFAULT_LABELS`). Saved JSON uses document
 format 1.3.0, which writes optional `collapsed: true`, `color`, `fill`,
-`stroke`, `textColor`, and `locked: true` on nodes and `color`, `strokeStyle`
-on edges only when non-default.
+`stroke`, `textColor`, `locked: true`, and the v2 fields `parentId`, `ports`,
+and `edge.points` on nodes / edges only when non-default.
+
+## Ports, waypoints, containers, and routes
+
+A node type's `ports` list may use entries `{ id, side, label?, maxConnections? }`
+instead of bare sides; a node's own `ports` overrides the type list per
+instance. `maxConnections` is enforced by `addEdge` / `updateEdge` — a rejected
+connection emits `connect` with `{ error: 'port-full', edge: null }` — and the
+`canConnect(from, to)` option can veto any pair (`{ error: 'forbidden' }`).
+Labeled ports render their label next to the handle; the default four side
+ports are unchanged.
+
+`edge.points` are draggable waypoints shown on a selected edge; every route
+(`curve`, `straight`, `orthogonal`, plus the new `step` and `bus`) passes
+through them. Double-click a segment of an edge that already has points to
+insert one; Alt-drag a handle to delete it. Orthogonal routes avoid every node
+rect (padded); `autoJunction: true` inserts a `junction` node where a new edge
+crosses an existing one.
+
+`node.parentId` turns the parent into a swimlane rendered behind its children:
+auto-sized to the children bbox plus padding, with a header label, collapse
+badge, and lock (locked lanes keep their rect and clamp child drags). Dragging a
+lane moves its children; `layout('lane')` stacks lanes vertically. See
+[the ports/waypoints recipe](recipes/ports-waypoints.vue).
+
+## Interop
+
+`importMermaid(text)` parses the `graph LR|TD|BT|RL` subset (`id[label]`,
+`id(label)`, `id[(label)]`, `id{label}`, `-->`, `-->|label|`, `---`,
+`-- label -->`, `subgraph … end` → container via `parentId`) and returns a
+document; `toMermaid()` emits the same subset; `importDot(text)` parses the
+`digraph { a -> b [label="x"] }` subset. Parse errors throw with a line number
+before any mutation. Copy/paste also use the system clipboard under the
+`application/vnd.vd3-flowchart+json` MIME when available (internal clipboard
+otherwise). `exportPng({ scale, background })` resolves a PNG data URL via
+canvas; `print()` opens a print window with `@media print` styles. See
+[the mermaid recipe](recipes/mermaid-import.vue).
+
+The `./bpmn` subpath registers a BPMN stencil (`bpmnPlugin` / `installBpmn`)
+and converts the BPMN 2.0 XML subset (`fromBpmnXml` / `toBpmnXml`); pools become
+containers. See [the BPMN recipe](recipes/bpmn.vue).
+
+## Collaboration
+
+`attachProvider({ applyRemote, broadcast, onPresence })` broadcasts every local
+`change` and applies remote documents through `load(doc, { silent: true,
+fromProvider: true })` — no history entry. `setPresence([{ id, name, x, y }])`
+renders remote cursors in the overlay layer. The optional `./yjs` subpath
+(`attachYjs`) binds a Y.Doc; `yjs` stays an optional peer loaded only via
+dynamic import. See [the collaboration recipe](recipes/collab-provider.vue).
+
+## View helpers
+
+`zoomToSelection()` frames the selection (or a selected edge's endpoints);
+`find(text)` selects case-insensitive text matches and marks them with
+`.vd-flowchart-find-highlight`; `markHistory(label)` pushes a named undo
+checkpoint.
 
 ## Coloring, arrange, locking, and export
 

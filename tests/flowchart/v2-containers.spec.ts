@@ -52,8 +52,26 @@ afterEach(() => {
 function laneDoc() {
   return {
     nodes: [
-      { id: 'lane', type: 'rect', x: 0, y: 0, width: 400, height: 200, text: 'Lane A', data: { container: true } },
-      { id: 'kid', type: 'rounded-rect', x: 60, y: 80, width: 160, height: 80, text: 'Kid', parentId: 'lane' },
+      {
+        id: 'lane',
+        type: 'rect',
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 200,
+        text: 'Lane A',
+        data: { container: true },
+      },
+      {
+        id: 'kid',
+        type: 'rounded-rect',
+        x: 60,
+        y: 80,
+        width: 160,
+        height: 80,
+        text: 'Kid',
+        parentId: 'lane',
+      },
     ],
     edges: [],
   };
@@ -68,9 +86,9 @@ describe('containers — rendering and auto-grow', () => {
     const header = laneEl.querySelector('.vd-flowchart-container-header');
     expect(header?.textContent).toBe('Lane A');
     // Containers render before non-containers in the nodes layer.
-    const order = [...core.element.querySelectorAll('.vd-flowchart-nodes > .vd-flowchart-node')].map(
-      (el: Element) => el.getAttribute('data-node-id'),
-    );
+    const order = [
+      ...core.element.querySelectorAll('.vd-flowchart-nodes > .vd-flowchart-node'),
+    ].map((el: Element) => el.getAttribute('data-node-id'));
     expect(order).toEqual(['lane', 'kid']);
   });
 
@@ -95,7 +113,9 @@ describe('containers — rendering and auto-grow', () => {
     const core = makeCore();
     canvasRect(core);
     core.load(laneDoc());
-    const kidEl = core.element.querySelector('.vd-flowchart-node[data-node-id="kid"] .vd-flowchart-node-shape')!;
+    const kidEl = core.element.querySelector(
+      '.vd-flowchart-node[data-node-id="kid"] .vd-flowchart-node-shape',
+    )!;
     core.handlePointerDown(pointer(kidEl, 140, 120));
     core.handlePointerMove(pointer(kidEl, 640, 420)); // move kid far right/down
     core.handlePointerUp(pointer(kidEl, 640, 420));
@@ -114,7 +134,9 @@ describe('containers — rendering and auto-grow', () => {
     core.load(laneDoc());
     core.setNodeLocked('lane', true);
     const laneBefore = { ...core.findNode('lane') };
-    const kidEl = core.element.querySelector('.vd-flowchart-node[data-node-id="kid"] .vd-flowchart-node-shape')!;
+    const kidEl = core.element.querySelector(
+      '.vd-flowchart-node[data-node-id="kid"] .vd-flowchart-node-shape',
+    )!;
     core.handlePointerDown(pointer(kidEl, 140, 120));
     core.handlePointerMove(pointer(kidEl, 5000, 5000));
     core.handlePointerUp(pointer(kidEl, 5000, 5000));
@@ -132,7 +154,9 @@ describe('containers — rendering and auto-grow', () => {
     canvasRect(core);
     core.load(laneDoc());
     const kidBefore = { ...core.findNode('kid') };
-    const laneShape = core.element.querySelector('.vd-flowchart-node[data-node-id="lane"] .vd-flowchart-node-shape')!;
+    const laneShape = core.element.querySelector(
+      '.vd-flowchart-node[data-node-id="lane"] .vd-flowchart-node-shape',
+    )!;
     core.handlePointerDown(pointer(laneShape, 100, 60));
     expect(core.interaction?.kind).toBe('drag-node');
     expect(core.interaction.nodeIds).toContain('kid');
@@ -166,7 +190,9 @@ describe('containers — collapse and lock semantics', () => {
     core.load(laneDoc());
     core.setNodeLocked('lane', true);
     const laneBefore = { ...core.findNode('lane') };
-    const laneShape = core.element.querySelector('.vd-flowchart-node[data-node-id="lane"] .vd-flowchart-node-shape')!;
+    const laneShape = core.element.querySelector(
+      '.vd-flowchart-node[data-node-id="lane"] .vd-flowchart-node-shape',
+    )!;
     core.handlePointerDown(pointer(laneShape, 100, 60));
     // The locked lane is filtered out of the drag set.
     expect(core.interaction?.nodeIds ?? []).not.toContain('lane');
@@ -190,8 +216,26 @@ describe('containers — lane layout mode', () => {
     const core = makeCore();
     core.load({
       nodes: [
-        { id: 'lane1', type: 'rect', x: 0, y: 0, width: 10, height: 10, text: 'L1', data: { container: true } },
-        { id: 'lane2', type: 'rect', x: 0, y: 0, width: 10, height: 10, text: 'L2', data: { container: true } },
+        {
+          id: 'lane1',
+          type: 'rect',
+          x: 0,
+          y: 0,
+          width: 10,
+          height: 10,
+          text: 'L1',
+          data: { container: true },
+        },
+        {
+          id: 'lane2',
+          type: 'rect',
+          x: 0,
+          y: 0,
+          width: 10,
+          height: 10,
+          text: 'L2',
+          data: { container: true },
+        },
         { id: 'c1', type: 'rect', x: 0, y: 0, width: 100, height: 60, parentId: 'lane1' },
         { id: 'c2', type: 'rect', x: 0, y: 0, width: 100, height: 60, parentId: 'lane2' },
         { id: 'solo', type: 'rect', x: 0, y: 0, width: 100, height: 60 },

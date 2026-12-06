@@ -290,7 +290,11 @@ export function normalizePortEntry(entry) {
     return FLOWCHART_PORTS.includes(entry) ? { id: entry, side: entry } : null;
   }
   if (!isPlainObject(entry)) return null;
-  const side = FLOWCHART_PORTS.includes(entry.side) ? entry.side : FLOWCHART_PORTS.includes(entry.id) ? entry.id : null;
+  const side = FLOWCHART_PORTS.includes(entry.side)
+    ? entry.side
+    : FLOWCHART_PORTS.includes(entry.id)
+      ? entry.id
+      : null;
   if (!side) return null;
   const port = { id: sanitizeId(entry.id) || side, side };
   if (typeof entry.label === 'string' && entry.label.trim()) {
@@ -328,7 +332,11 @@ export function getNodePorts(node) {
 export function getPortEntry(node, portId) {
   if (!node || portId == null) return null;
   const ports = getNodePorts(node);
-  return ports.find((entry) => entry.id === portId) || ports.find((entry) => entry.side === portId) || null;
+  return (
+    ports.find((entry) => entry.id === portId) ||
+    ports.find((entry) => entry.side === portId) ||
+    null
+  );
 }
 
 // Ids an edge endpoint may reference on `node`: the side ports plus every
@@ -732,7 +740,9 @@ export function pruneInvalidParentLinks(nodes, warnings) {
     const parentId = node.parentId;
     if (!parentId) return;
     if (!ids.has(parentId)) {
-      warnings?.push(`Node "${node.id}" references unknown parent "${parentId}"; parentId dropped.`);
+      warnings?.push(
+        `Node "${node.id}" references unknown parent "${parentId}"; parentId dropped.`,
+      );
       delete node.parentId;
       return;
     }
@@ -1156,7 +1166,9 @@ export function applyModelMethods(proto) {
     if ('snapGuides' in options) this.snapGuides = options.snapGuides !== false;
     if ('snapToGrid' in options) this.snapToGrid = Boolean(options.snapToGrid);
     if ('gridLines' in options) {
-      this.gridLines = FLOWCHART_GRID_LINES.includes(options.gridLines) ? options.gridLines : 'minor';
+      this.gridLines = FLOWCHART_GRID_LINES.includes(options.gridLines)
+        ? options.gridLines
+        : 'minor';
     }
     if ('theme' in options) {
       this.theme = FLOWCHART_THEMES.includes(options.theme) ? options.theme : null;

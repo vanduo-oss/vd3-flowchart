@@ -7,7 +7,7 @@ import { installCollab } from './collab.js';
 import { installUx } from './ux.js';
 import { syncContainerBounds } from './containers.js';
 
-export function installFeatures(editor, options = {}) {
+export function installFeatures(editor) {
   installInterop(editor);
   installCollab(editor);
   installUx(editor);
@@ -19,4 +19,9 @@ export function installFeatures(editor, options = {}) {
 export { parseMermaid, toMermaid, parseDot } from './interop.js';
 export { attachProvider, detachProvider, renderPresence, presenceColor } from './collab.js';
 export { zoomToSelection, find, markHistory, applyTheme, syncChromeLabels } from './ux.js';
-export { syncContainerBounds, clampChildToParent, getChildrenByParent, isContainerNode } from './containers.js';
+export {
+  syncContainerBounds,
+  clampChildToParent,
+  getChildrenByParent,
+  isContainerNode,
+} from './containers.js';

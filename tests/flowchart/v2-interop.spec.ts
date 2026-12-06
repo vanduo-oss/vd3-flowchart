@@ -103,7 +103,9 @@ describe('interop — mermaid import/export', () => {
     expect(() => core.importMermaid('graph LR\n  A -->\n')).toThrow(/line 2/);
     expect(() => core.importMermaid('A --> B')).toThrow(/line 1/);
     expect(() => core.importMermaid('graph LR\n  A ==>> B')).toThrow(/line 2/);
-    expect(() => core.importMermaid('graph LR\n  subgraph S\n  A --> B\n')).toThrow(/missing "end"/);
+    expect(() => core.importMermaid('graph LR\n  subgraph S\n  A --> B\n')).toThrow(
+      /missing "end"/,
+    );
     // importMermaid returns a document; the editor is untouched until load().
     expect(core.documentData.nodes.map((n: { id: string }) => n.id)).toEqual(['keep']);
   });
@@ -133,8 +135,10 @@ describe('interop — DOT import', () => {
 describe('interop — system clipboard MIME', () => {
   function stubSystemClipboard() {
     const written: { types: string[]; data: Record<string, unknown> }[] = [];
-    let readItems: { types: string[]; getType: (mime: string) => Promise<{ text: () => Promise<string> }> }[] =
-      [];
+    let readItems: {
+      types: string[];
+      getType: (mime: string) => Promise<{ text: () => Promise<string> }>;
+    }[] = [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (globalThis as any).ClipboardItem = class {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

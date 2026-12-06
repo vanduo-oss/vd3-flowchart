@@ -344,7 +344,9 @@ function laneCenters(nodes, options) {
     childIds.get(parentId).push(childId);
   });
   const isContainer = (node) =>
-    (childIds.get(node.id) || []).length > 0 || node.data?.container === true || node.data?.lane === true;
+    (childIds.get(node.id) || []).length > 0 ||
+    node.data?.container === true ||
+    node.data?.lane === true;
 
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const sizeOf = (id) => {

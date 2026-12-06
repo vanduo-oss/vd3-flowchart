@@ -8,7 +8,7 @@ swimlanes, BPMN, import/export formats beyond own-JSON+SVG, system clipboard, PN
 print, and any collaboration seam. All are achievable additively on the v2
 foundation.
 
-## What changes (all optional; doc format 1.3.0 → 1.4.0 with migrator)
+## What changes (all optional; v2 doc fields additive under 1.3.0 now, 1.4.0 bump deferred to the release task)
 
 1. **Ports v2.** Node types declare port lists
    `ports: [{ id, side, label?, maxConnections? }]`; document gains optional
@@ -50,10 +50,12 @@ foundation.
 
 ## Semver impact
 
-Additive within 2.0.0. Doc format bumps to **1.4.0** only because of new optional
-fields (`parentId`, `ports`, `edge.points`); written only when non-default, so
-default documents stay byte-identical to 1.3.0, `load()` accepts 1.1/1.2/1.3
-(migrator chain) and 1.4.0. All 1.6.1 APIs/methods/events/DOM classes unchanged.
+Additive within 2.0.0. New optional fields (`parentId`, `ports`, `edge.points`)
+are written only when non-default, so default documents stay byte-identical to
+1.3.0. Decision recorded in this change: the doc format stays **1.3.0** for now
+(fields load/serialize under 1.3.0; `load()` accepts 1.1/1.2/1.3 via the
+migrator chain); the **1.4.0** bump with its fixture and spec pins is deferred
+to the release task. All 1.6.1 APIs/methods/events/DOM classes unchanged.
 
 ## Non-goals
 

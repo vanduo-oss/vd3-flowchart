@@ -1,6 +1,6 @@
 # Design: v2 features
 
-## Document format 1.4.0 (additive)
+## Document format: v2 fields additive under 1.3.0 (1.4.0 bump deferred)
 
 New optional fields, written only when non-default (1.3.0 byte-stability
 pinned by existing serialization tests):
@@ -10,11 +10,14 @@ node: { ..., parentId?: string, ports?: [{ id, side, label?, maxConnections? }] 
 edge: { ..., points?: [{ x, y }] }
 ```
 
-`registerMigration('1.3.0', '1.4.0', doc => doc)` is a no-op today (fields
-optional); it becomes real when defaults ever need rewriting. Fixtures:
-`flowchart-doc-1.4.json` with parentId/ports/points; 1.1 and 1.3 fixtures keep
-loading. `FLOWCHART_DOCUMENT_VERSION = '1.4.0'` bumped in the release task
-together with package 2.0.0, tests, e2e, specs.
+Decision recorded in this change: `FLOWCHART_DOCUMENT_VERSION` stays `'1.3.0'`
+here; the fields load and serialize under 1.3.0 (fixture
+`tests/fixtures/flowchart-doc-1.3-extended.json`, version 1.3.0). The
+`'1.4.0'` bump, a `flowchart-doc-1.4.json` fixture, the
+`registerMigration('1.3.0', '1.4.0', doc => doc)` no-op, and the spec pins
+that reject 1.4.0 on load are deferred to the release task together with the
+package 2.0.0 bump, tests, e2e, and spec updates. The 1.1 and 1.3 fixtures
+keep loading unchanged.
 
 ## Ports v2
 

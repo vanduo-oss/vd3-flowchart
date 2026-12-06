@@ -130,8 +130,8 @@ describe('v2 doc format — version stays 1.3.0, fields are additive', () => {
 
   it('updateNode can set and clear parentId and ports', () => {
     const core = makeCore();
-    const lane = core.addNode({ id: 'lane', type: 'rect', x: 0, y: 0, width: 400, height: 200 });
-    const child = core.addNode({ id: 'kid', type: 'rect', x: 20, y: 60 });
+    core.addNode({ id: 'lane', type: 'rect', x: 0, y: 0, width: 400, height: 200 });
+    core.addNode({ id: 'kid', type: 'rect', x: 20, y: 60 });
     core.updateNode('kid', { parentId: 'lane' });
     expect(core.toJSON().nodes.find((n: { id: string }) => n.id === 'kid').parentId).toBe('lane');
     core.updateNode('kid', { ports: [{ id: 'in', side: 'left', maxConnections: 2 }] });
@@ -142,7 +142,6 @@ describe('v2 doc format — version stays 1.3.0, fields are additive', () => {
     const kid = core.toJSON().nodes.find((n: { id: string }) => n.id === 'kid');
     expect('parentId' in kid).toBe(false);
     expect('ports' in kid).toBe(false);
-    void lane;
   });
 
   it('updateEdge can set, change and clear edge.points', () => {

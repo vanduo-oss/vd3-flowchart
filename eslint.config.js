@@ -31,6 +31,8 @@ export default [
         performance: 'readonly',
         getComputedStyle: 'readonly',
         Image: 'readonly',
+        Blob: 'readonly',
+        ClipboardItem: 'readonly',
         XMLSerializer: 'readonly',
         MutationObserver: 'readonly',
         ResizeObserver: 'readonly',

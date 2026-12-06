@@ -45,11 +45,13 @@ import {
 // --- constants ---------------------------------------------------------------
 
 const routes: readonly string[] = FLOWCHART_EDGE_ROUTES;
-const routeStep: 'step' | 'bus' = routes.includes('step') && routes.includes('bus') ? 'step' : 'bus';
+const routeStep: 'step' | 'bus' =
+  routes.includes('step') && routes.includes('bus') ? 'step' : 'bus';
 const gridLines: readonly FlowchartGridLines[] = FLOWCHART_GRID_LINES;
 const themes: readonly FlowchartTheme[] = FLOWCHART_THEMES;
 const mime: 'application/vnd.vd3-flowchart+json' = FLOWCHART_CLIPBOARD_MIME;
-const defaultDeleteLabel: string | ((...args: unknown[]) => string) = FLOWCHART_DEFAULT_LABELS.delete;
+const defaultDeleteLabel: string | ((...args: unknown[]) => string) =
+  FLOWCHART_DEFAULT_LABELS.delete;
 void routeStep;
 void gridLines;
 void themes;
@@ -87,7 +89,12 @@ const edge: FlowchartEdge = {
     { x: 200, y: 120 },
   ],
 };
-const doc: FlowchartDocument = { version: '1.3.0', viewport: { x: 0, y: 0, scale: 1 }, nodes: [node], edges: [edge] };
+const doc: FlowchartDocument = {
+  version: '1.3.0',
+  viewport: { x: 0, y: 0, scale: 1 },
+  nodes: [node],
+  edges: [edge],
+};
 
 // --- editor options + methods ----------------------------------------------------
 
@@ -131,7 +138,9 @@ editor.load(doc, loadOptions);
 
 // --- collaboration seam ------------------------------------------------------------
 
-const presence: FlowchartPresenceUser[] = [{ id: 'u1', name: 'Ada', x: 10, y: 20, color: '#2563eb' }];
+const presence: FlowchartPresenceUser[] = [
+  { id: 'u1', name: 'Ada', x: 10, y: 20, color: '#2563eb' },
+];
 const provider: FlowchartProvider = {
   applyRemote: (remote) => editor.load(remote, { silent: true, fromProvider: true }),
   broadcast: (change) => void change,

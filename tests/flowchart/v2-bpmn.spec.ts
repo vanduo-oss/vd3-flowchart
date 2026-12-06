@@ -109,7 +109,9 @@ describe('bpmn subpath — XML subset', () => {
     }
     expect(doc.nodes.find((n: { id: string }) => n.id === 'task-1').type).toBe('bpmn:task');
     expect(doc.nodes.find((n: { id: string }) => n.id === 'task-2').type).toBe('bpmn:user-task');
-    expect(doc.nodes.find((n: { id: string }) => n.id === 'gw-1').type).toBe('bpmn:exclusive-gateway');
+    expect(doc.nodes.find((n: { id: string }) => n.id === 'gw-1').type).toBe(
+      'bpmn:exclusive-gateway',
+    );
     expect(doc.edges).toHaveLength(4);
     expect(doc.edges.find((e: { id: string }) => e.id === 'f2')).toMatchObject({
       from: { nodeId: 'task-1' },

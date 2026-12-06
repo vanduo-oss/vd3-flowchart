@@ -66,8 +66,17 @@ function oneNode(core: AnyCore, id = 'a') {
   return core.addNode({ id, type: 'rect', x: 40, y: 40, width: 160, height: 80, text: 'A' });
 }
 
-function dragNode(core: AnyCore, id: string, fromX: number, fromY: number, toX: number, toY: number) {
-  const shape = core.element.querySelector(`g.vd-flowchart-node[data-node-id="${id}"] .vd-flowchart-node-shape`)!;
+function dragNode(
+  core: AnyCore,
+  id: string,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+) {
+  const shape = core.element.querySelector(
+    `g.vd-flowchart-node[data-node-id="${id}"] .vd-flowchart-node-shape`,
+  )!;
   core.handlePointerDown(pointer(shape, fromX, fromY));
   core.handlePointerMove(pointer(shape, toX, toY));
   core.handlePointerUp(pointer(shape, toX, toY));
@@ -108,7 +117,8 @@ describe('ux — gridLines', () => {
   it('defaults to minor and supports none / major via option + updateOptions', () => {
     expect(FLOWCHART_GRID_LINES).toEqual(['none', 'minor', 'major']);
     const core = makeCore();
-    const minor = () => core.svg.querySelector('rect.vd-flowchart-grid:not(.vd-flowchart-grid--major)');
+    const minor = () =>
+      core.svg.querySelector('rect.vd-flowchart-grid:not(.vd-flowchart-grid--major)');
     expect(core.gridLines).toBe('minor');
     expect(minor()!.getAttribute('visibility')).not.toBe('hidden');
     expect(core.svg.querySelector('.vd-flowchart-grid--major')).toBeNull(); // lazy: default DOM unchanged
@@ -123,7 +133,9 @@ describe('ux — gridLines', () => {
     expect(minor()!.getAttribute('visibility')).toBe('hidden');
 
     const core2 = makeCore({ gridLines: 'none' });
-    expect(core2.svg.querySelector('rect.vd-flowchart-grid')!.getAttribute('visibility')).toBe('hidden');
+    expect(core2.svg.querySelector('rect.vd-flowchart-grid')!.getAttribute('visibility')).toBe(
+      'hidden',
+    );
   });
 });
 
@@ -147,7 +159,10 @@ describe('ux — zoomToSelection', () => {
     const core = makeCore();
     oneNode(core, 'a');
     core.addNode({ id: 'b', type: 'rect', x: 400, y: 40, width: 160, height: 80, text: 'B' });
-    const edge = core.addEdge({ from: { nodeId: 'a', port: 'right' }, to: { nodeId: 'b', port: 'left' } });
+    const edge = core.addEdge({
+      from: { nodeId: 'a', port: 'right' },
+      to: { nodeId: 'b', port: 'left' },
+    });
     core.select({ kind: 'edge', id: edge.id });
     core.zoomToSelection();
     const viewport = core.documentData.viewport;

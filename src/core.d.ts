@@ -9,7 +9,8 @@ export type FlowchartNodeType =
 // type's port list or a per-node `node.ports` override.
 export type FlowchartPort = 'top' | 'right' | 'bottom' | 'left' | (string & {});
 export type FlowchartEdgeMarker = 'none' | 'arrow' | 'dot';
-export type FlowchartEdgeRoute = 'curve' | 'straight' | 'orthogonal' | 'step' | 'bus' | (string & {});
+export type FlowchartEdgeRoute =
+  'curve' | 'straight' | 'orthogonal' | 'step' | 'bus' | (string & {});
 /** Grid line visibility: 'none' | 'minor' | 'major' (default 'minor'). */
 export type FlowchartGridLines = 'none' | 'minor' | 'major';
 /** Shell theme: 'light' | 'dark' | 'auto' (data-theme; 'auto' uses the CSS cascade). */

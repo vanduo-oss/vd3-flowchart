@@ -173,7 +173,8 @@ export const VdFlowchart = defineComponent({
       pasteSelection: () => instance?.pasteSelection() ?? null,
       cutSelection: () => Boolean(instance?.cutSelection()),
       exportSvg: (options) => instance?.exportSvg(options) ?? '',
-      exportPng: (options) => instance?.exportPng?.(options) ?? Promise.reject(new Error('no editor')),
+      exportPng: (options) =>
+        instance?.exportPng?.(options) ?? Promise.reject(new Error('no editor')),
       print: (options) => Boolean(instance?.print?.(options)),
       importMermaid: (text) => instance?.importMermaid?.(text) ?? null,
       importDot: (text) => instance?.importDot?.(text) ?? null,

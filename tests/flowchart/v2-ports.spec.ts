@@ -49,8 +49,8 @@ describe('ports v2 — type port lists and node.ports override', () => {
     const core = makeCore();
     const node = core.addNode({ type: 'v2-device', x: 0, y: 0 });
     core.selectNode(node.id);
-    const ports = [...core.element.querySelectorAll('.vd-flowchart-port-group')].map((el: Element) =>
-      el.getAttribute('data-port'),
+    const ports = [...core.element.querySelectorAll('.vd-flowchart-port-group')].map(
+      (el: Element) => el.getAttribute('data-port'),
     );
     expect(ports.sort()).toEqual(['in-1', 'in-2', 'out', 'top']);
     // Labeled ports render a label next to the handle.
@@ -74,13 +74,11 @@ describe('ports v2 — type port lists and node.ports override', () => {
       type: 'v2-device',
       x: 0,
       y: 0,
-      ports: [
-        { id: 'only', side: 'bottom', label: 'Only', maxConnections: 1 },
-      ],
+      ports: [{ id: 'only', side: 'bottom', label: 'Only', maxConnections: 1 }],
     });
     core.selectNode(node.id);
-    const ports = [...core.element.querySelectorAll('.vd-flowchart-port-group')].map((el: Element) =>
-      el.getAttribute('data-port'),
+    const ports = [...core.element.querySelectorAll('.vd-flowchart-port-group')].map(
+      (el: Element) => el.getAttribute('data-port'),
     );
     expect(ports).toEqual(['only']);
     expect(core.toJSON().nodes[0].ports).toEqual([
@@ -97,9 +95,12 @@ describe('ports v2 — type port lists and node.ports override', () => {
 
   it('edges can target a named port and it survives serialization', () => {
     const core = makeCore();
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0 });
-    const dev = core.addNode({ id: 'dev', type: 'v2-device', x: 400, y: 0 });
-    const edge = core.addEdge({ from: { nodeId: 'a', port: 'right' }, to: { nodeId: 'dev', port: 'in-2' } });
+    core.addNode({ id: 'a', type: 'rect', x: 0, y: 0 });
+    core.addNode({ id: 'dev', type: 'v2-device', x: 400, y: 0 });
+    const edge = core.addEdge({
+      from: { nodeId: 'a', port: 'right' },
+      to: { nodeId: 'dev', port: 'in-2' },
+    });
     expect(edge).not.toBeNull();
     expect(edge.to).toEqual({ nodeId: 'dev', port: 'in-2' });
     expect(core.toJSON().edges[0].to.port).toBe('in-2');
@@ -112,19 +113,25 @@ describe('ports v2 — type port lists and node.ports override', () => {
 describe('ports v2 — multiplicity enforcement', () => {
   it('a full port rejects a second edge and the connect event carries an error', () => {
     const core = makeCore();
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0 });
-    const b = core.addNode({ id: 'b', type: 'rect', x: 0, y: 200 });
-    const dev = core.addNode({ id: 'dev', type: 'v2-device', x: 400, y: 100 });
+    core.addNode({ id: 'a', type: 'rect', x: 0, y: 0 });
+    core.addNode({ id: 'b', type: 'rect', x: 0, y: 200 });
+    core.addNode({ id: 'dev', type: 'v2-device', x: 400, y: 100 });
     const connects: unknown[] = [];
     core.on('connect', (p: unknown) => connects.push(p));
 
-    const first = core.addEdge({ from: { nodeId: 'a', port: 'right' }, to: { nodeId: 'dev', port: 'in-1' } });
+    const first = core.addEdge({
+      from: { nodeId: 'a', port: 'right' },
+      to: { nodeId: 'dev', port: 'in-1' },
+    });
     expect(first).not.toBeNull();
     expect(connects).toHaveLength(1);
     expect(connects[0]).toMatchObject({ edge: expect.objectContaining({ id: first.id }) });
 
     // Second edge onto in-1 (maxConnections: 1) is rejected with an error payload.
-    const second = core.addEdge({ from: { nodeId: 'b', port: 'right' }, to: { nodeId: 'dev', port: 'in-1' } });
+    const second = core.addEdge({
+      from: { nodeId: 'b', port: 'right' },
+      to: { nodeId: 'dev', port: 'in-1' },
+    });
     expect(second).toBeNull();
     expect(core.documentData.edges).toHaveLength(1);
     expect(connects).toHaveLength(2);
@@ -137,17 +144,23 @@ describe('ports v2 — multiplicity enforcement', () => {
     });
 
     // A different port (in-2, unlimited) still accepts.
-    const third = core.addEdge({ from: { nodeId: 'b', port: 'right' }, to: { nodeId: 'dev', port: 'in-2' } });
+    const third = core.addEdge({
+      from: { nodeId: 'b', port: 'right' },
+      to: { nodeId: 'dev', port: 'in-2' },
+    });
     expect(third).not.toBeNull();
   });
 
   it('updateEdge enforces multiplicity when moving an endpoint onto a full port', () => {
     const core = makeCore();
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0 });
-    const b = core.addNode({ id: 'b', type: 'rect', x: 0, y: 200 });
-    const dev = core.addNode({ id: 'dev', type: 'v2-device', x: 400, y: 100 });
+    core.addNode({ id: 'a', type: 'rect', x: 0, y: 0 });
+    core.addNode({ id: 'b', type: 'rect', x: 0, y: 200 });
+    core.addNode({ id: 'dev', type: 'v2-device', x: 400, y: 100 });
     core.addEdge({ from: { nodeId: 'a', port: 'right' }, to: { nodeId: 'dev', port: 'in-1' } });
-    const edge = core.addEdge({ from: { nodeId: 'b', port: 'right' }, to: { nodeId: 'dev', port: 'in-2' } });
+    const edge = core.addEdge({
+      from: { nodeId: 'b', port: 'right' },
+      to: { nodeId: 'dev', port: 'in-2' },
+    });
     const connects: unknown[] = [];
     core.on('connect', (p: unknown) => connects.push(p));
     const rejected = core.updateEdge(edge.id, { to: { nodeId: 'dev', port: 'in-1' } });

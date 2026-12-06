@@ -15,7 +15,6 @@ import {
   edgeVisualScale,
   formatNumber,
   getBounds,
-  getChildrenByParent,
   isContainerNode,
   isNodeResizable,
   isNodeTextEditable,
@@ -581,7 +580,12 @@ export function applyInteractionsMethods(proto) {
       if (edge && (event.altKey || (Array.isArray(edge.points) && edge.points.length))) {
         const world = this.clientToWorld(event.clientX || 0, event.clientY || 0);
         const points = [...(edge.points || [])];
-        const anchor = edgePolylinePoints(edge, this.findNode(edge.from.nodeId), this.findNode(edge.to.nodeId), this);
+        const anchor = edgePolylinePoints(
+          edge,
+          this.findNode(edge.from.nodeId),
+          this.findNode(edge.to.nodeId),
+          this,
+        );
         let insertIndex = points.length;
         let bestDistance = Infinity;
         for (let index = 1; index < anchor.length; index += 1) {
@@ -1040,7 +1044,10 @@ export function applyInteractionsMethods(proto) {
         world = { x: Math.round(world.x / grid) * grid, y: Math.round(world.y / grid) * grid };
       }
       const point = { x: formatNumber(world.x), y: formatNumber(world.y) };
-      if (point.x !== edge.points[interaction.index].x || point.y !== edge.points[interaction.index].y) {
+      if (
+        point.x !== edge.points[interaction.index].x ||
+        point.y !== edge.points[interaction.index].y
+      ) {
         edge.points[interaction.index] = point;
         interaction.moved = true;
         this.render({ inspector: false, json: false });

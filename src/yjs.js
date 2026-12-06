@@ -20,6 +20,7 @@ async function loadYjs() {
   } catch (error) {
     throw new Error(
       "attachYjs: the optional peer 'yjs' is not installed. Install it (pnpm add yjs) or pass an existing Y.Doc: attachYjs(editor, ydoc).",
+      { cause: error },
     );
   }
 }

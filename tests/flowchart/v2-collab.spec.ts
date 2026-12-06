@@ -181,7 +181,9 @@ describe('collab — ./yjs subpath (dynamic import only)', () => {
     handle.detach();
     const sizeAfterDetach = (map.get('document') as { nodes: unknown[] }).nodes.length;
     core.addNode({ id: 'after-detach', type: 'rect', x: 9, y: 9 });
-    expect((map.get('document') as { nodes: { id: string }[] }).nodes).toHaveLength(sizeAfterDetach);
+    expect((map.get('document') as { nodes: { id: string }[] }).nodes).toHaveLength(
+      sizeAfterDetach,
+    );
   });
 
   it('prefers an existing shared document on attach', async () => {

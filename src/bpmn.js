@@ -88,7 +88,10 @@ function gatewayShape(node, glyph) {
   group.appendChild(
     svgEl('path', {
       class: 'vd-flowchart-bpmn-glyph',
-      d: glyph === 'plus' ? `M ${cx - s} ${cy} H ${cx + s} M ${cx} ${cy - s} V ${cy + s}` : `M ${cx - s} ${cy - s} L ${cx + s} ${cy + s} M ${cx + s} ${cy - s} L ${cx - s} ${cy + s}`,
+      d:
+        glyph === 'plus'
+          ? `M ${cx - s} ${cy} H ${cx + s} M ${cx} ${cy - s} V ${cy + s}`
+          : `M ${cx - s} ${cy - s} L ${cx + s} ${cy + s} M ${cx + s} ${cy - s} L ${cx - s} ${cy + s}`,
       'stroke-width': 2.2,
       fill: 'none',
     }),
@@ -259,7 +262,9 @@ function parseXml(text) {
   const xmlDoc = parser.parseFromString(String(text ?? ''), 'application/xml');
   const error = xmlDoc.querySelector('parsererror');
   if (error) {
-    throw new Error(`BPMN XML parse error: ${error.textContent?.slice(0, 120) || 'malformed XML'}.`);
+    throw new Error(
+      `BPMN XML parse error: ${error.textContent?.slice(0, 120) || 'malformed XML'}.`,
+    );
   }
   return xmlDoc;
 }
@@ -272,9 +277,10 @@ function childrenOf(element, localName) {
 
 export function fromBpmnXml(xml) {
   const xmlDoc = parseXml(xml);
-  const definitions = xmlDoc.documentElement?.localName?.toLowerCase() === 'definitions'
-    ? xmlDoc.documentElement
-    : xmlDoc.querySelector('definitions');
+  const definitions =
+    xmlDoc.documentElement?.localName?.toLowerCase() === 'definitions'
+      ? xmlDoc.documentElement
+      : xmlDoc.querySelector('definitions');
   if (!definitions) throw new Error('BPMN XML parse error: missing <definitions> root.');
 
   // Participants -> pool container nodes; processRef -> process element.

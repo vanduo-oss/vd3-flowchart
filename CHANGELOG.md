@@ -2,6 +2,39 @@
 
 All notable changes to `@vanduo-oss/vd3-flowchart` are documented here.
 
+## Unreleased (dev-v200)
+
+Additive v2 feature set on top of 1.6.1. The package stays at 1.6.1 and
+`FLOWCHART_DOCUMENT_VERSION` stays `1.3.0`; the new optional document fields
+(`node.parentId`, `node.ports`, `edge.points`) load and serialize under 1.3.0
+and are written only when non-default, so existing `toJSON()` output is
+byte-stable. The 1.3.0 → 1.4.0 document-version bump is deferred to the
+release task.
+
+### Added
+
+- **Ports v2** — node-type port lists with `label` / `maxConnections` and per-node
+  `node.ports` overrides; multiplicity enforced in `addEdge` / `updateEdge`
+  (rejected connections emit `connect` with `{ error: 'port-full', edge: null }`);
+  `canConnect(from, to)` hook; labeled port handles. Default four side ports unchanged.
+- **Edge waypoints** — `edge.points` draggable handles on selected edges; all routes
+  pass through the points; double-click inserts on waypoint edges, Alt-drag deletes.
+- **Routing** — obstacle-aware orthogonal routing (all node rects padded), built-in
+  `'step'` and `'bus'` routes in `FLOWCHART_EDGE_ROUTES`, optional `autoJunction`.
+- **Containers / swimlanes** — `node.parentId` lane rendering (header, auto-grow,
+  collapse, lock with drag clamping, group drag) and `layout('lane')`.
+- **Interop** — `importMermaid` / `toMermaid` / `importDot` subset parsers with
+  line-numbered errors, system clipboard under `application/vnd.vd3-flowchart+json`
+  (internal fallback), `exportPng()` via canvas, `print()`.
+- **`./bpmn` subpath** — BPMN stencil (`installBpmn`, `bpmnPlugin`) and BPMN 2.0 XML
+  subset in/out; no new runtime dependencies.
+- **Collaboration seam** — `attachProvider` / `detachProvider` / `applyRemote` /
+  `setPresence` with presence cursors in the overlay layer; **`./yjs` subpath**
+  binding a Y.Doc via dynamic `import('yjs')` only (`yjs` is an optional peer).
+- **UX** — `snapToGrid`, `gridLines` (`none`/`minor`/`major`), `zoomToSelection()`,
+  `find(text)` + highlight, `markHistory(label)`, `theme` prop, `labels` i18n;
+  all exposed as core options and Vue props.
+
 ## 1.6.1 — 2026-11-29
 
 ### Added

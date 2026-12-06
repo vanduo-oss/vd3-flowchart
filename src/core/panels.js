@@ -519,7 +519,10 @@ export function applyPanelsMethods(proto) {
     });
     this.shortcutsButton.setAttribute('type', 'button');
     this.shortcutsButton.setAttribute('data-flowchart-action', 'shortcuts');
-    this.shortcutsButton.setAttribute('aria-label', this.t('keyboardShortcuts', 'Keyboard shortcuts'));
+    this.shortcutsButton.setAttribute(
+      'aria-label',
+      this.t('keyboardShortcuts', 'Keyboard shortcuts'),
+    );
     this.shortcutsButton.setAttribute('aria-expanded', 'false');
 
     this.minimapButton = createToolbarButton({
@@ -749,7 +752,10 @@ export function applyPanelsMethods(proto) {
       this.selectNode(this.graphNodeSelect.value),
     );
     this.graphTargetSelect = createElement('select');
-    this.graphTargetSelect.setAttribute('aria-label', this.t('connectionTarget', 'Connection target'));
+    this.graphTargetSelect.setAttribute(
+      'aria-label',
+      this.t('connectionTarget', 'Connection target'),
+    );
     this.graphTargetSelect.addEventListener('change', () => this.renderGraphOutline());
     this.graphConnectButton = createElement('button', {
       text: this.t('connectNodes', 'Connect nodes'),
@@ -782,7 +788,10 @@ export function applyPanelsMethods(proto) {
     );
     this.graphOutline.appendChild(this.graphControls);
     this.graphList = createElement('ul');
-    this.graphList.setAttribute('aria-label', this.t('nodesAndConnections', 'Nodes and connections'));
+    this.graphList.setAttribute(
+      'aria-label',
+      this.t('nodesAndConnections', 'Nodes and connections'),
+    );
     this.graphOutline.appendChild(this.graphList);
     this.root.appendChild(this.graphOutline);
     this.canvasEl.setAttribute('role', 'group');
@@ -878,7 +887,8 @@ export function applyPanelsMethods(proto) {
     if (!this.arrangeSelect) return;
     // 'lane' is a valid programmatic layout mode but stays out of the select.
     const mode =
-      getLayoutOptions().some((item) => item.value === this.layoutMode) || this.layoutMode === 'lane'
+      getLayoutOptions().some((item) => item.value === this.layoutMode) ||
+      this.layoutMode === 'lane'
         ? this.layoutMode
         : 'tree';
     this.layoutMode = mode;
@@ -1476,7 +1486,10 @@ export function applyPanelsMethods(proto) {
       this.selectionFields.appendChild(
         createElement('p', {
           className: 'vd-flowchart-selection-empty',
-          text: this.t('multiHint', 'Drag, nudge with Alt+Arrow, copy, duplicate, or delete them together.'),
+          text: this.t(
+            'multiHint',
+            'Drag, nudge with Alt+Arrow, copy, duplicate, or delete them together.',
+          ),
         }),
       );
       this.selectionFields.appendChild(

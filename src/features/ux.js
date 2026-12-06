@@ -2,13 +2,7 @@
 // stays pinned): snapToGrid (wired in interactions), gridLines (syncGrid),
 // zoomToSelection, find(text) + highlight, markHistory(label), theme, labels.
 
-import {
-  clamp,
-  deepClone,
-  formatNumber,
-  formatScale,
-  getBounds,
-} from '../core/model.js';
+import { clamp, formatNumber, formatScale, getBounds } from '../core/model.js';
 
 // Frame the current selection (nodes, or the endpoints of a selected edge).
 export function zoomToSelection(editor) {
@@ -46,14 +40,20 @@ export function zoomToSelection(editor) {
 // matches, centres the first one, and marks them with .vd-flowchart-find-highlight.
 // Returns the matching node ids.
 export function find(editor, text) {
-  const needle = String(text ?? '').trim().toLowerCase();
+  const needle = String(text ?? '')
+    .trim()
+    .toLowerCase();
   editor.findHighlights = [];
   if (!needle) {
     editor.render({ scene: true, inspector: false, json: false });
     return [];
   }
   const matches = editor.documentData.nodes
-    .filter((node) => String(node.text || '').toLowerCase().includes(needle))
+    .filter((node) =>
+      String(node.text || '')
+        .toLowerCase()
+        .includes(needle),
+    )
     .map((node) => node.id);
   editor.findHighlights = matches;
   if (matches.length) {
@@ -64,7 +64,9 @@ export function find(editor, text) {
     matches.forEach((id) => {
       const element = editor.nodeElements?.get(id);
       element?.classList.add('vd-flowchart-find-highlight');
-      element?.querySelector('.vd-flowchart-node-text')?.classList.add('vd-flowchart-find-highlight');
+      element
+        ?.querySelector('.vd-flowchart-node-text')
+        ?.classList.add('vd-flowchart-find-highlight');
     });
   } else {
     editor.render({ scene: true, inspector: false, json: false });

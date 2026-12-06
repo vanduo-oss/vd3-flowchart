@@ -20,7 +20,6 @@ import type {
   FlowchartLabels,
   FlowchartCanConnect,
   FlowchartProvider,
-  FlowchartPresenceUser,
   ExportSvgOptions,
   ExportPngOptions,
   PrintOptions,

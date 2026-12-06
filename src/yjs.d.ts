@@ -27,7 +27,11 @@ export interface YjsBinding {
  * changes are written to `ydoc.getMap('flowchart').document`; remote updates
  * apply through load(doc, { silent: true, fromProvider: true }).
  */
-export function attachYjs(editor: VdFlowchart, ydoc?: unknown, options?: AttachYjsOptions): Promise<YjsBinding>;
+export function attachYjs(
+  editor: VdFlowchart,
+  ydoc?: unknown,
+  options?: AttachYjsOptions,
+): Promise<YjsBinding>;
 
 /** Load the optional 'yjs' peer via dynamic import (rejects with guidance when absent). */
 export function loadYjs(): Promise<unknown>;

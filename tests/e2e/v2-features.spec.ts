@@ -58,7 +58,9 @@ test.describe('v2 features — built dist entries', () => {
 
     const doc = await page.evaluate(() => (window as unknown as V2Window).editor.toJSON());
     expect(doc.version).toBe('1.3.0');
-    const lane = doc.nodes.find((n) => n.parentId === undefined && doc.nodes.some((k) => k.parentId === n.id));
+    const lane = doc.nodes.find(
+      (n) => n.parentId === undefined && doc.nodes.some((k) => k.parentId === n.id),
+    );
     expect(lane).toBeTruthy();
     const waypointEdge = doc.edges.find((e) => Array.isArray(e.points) && e.points.length === 1);
     expect(waypointEdge).toBeTruthy();
@@ -83,7 +85,9 @@ test.describe('v2 features — built dist entries', () => {
     await expect(page.locator('#flowchart .vd-flowchart-presence-cursor')).toHaveCount(1);
   });
 
-  test('theme + gridLines + find + markHistory + zoomToSelection run in the browser', async ({ page }) => {
+  test('theme + gridLines + find + markHistory + zoomToSelection run in the browser', async ({
+    page,
+  }) => {
     const shell = page.locator('#flowchart .vd-flowchart-shell');
     await expect(shell).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('#flowchart .vd-flowchart-grid--major')).toHaveCount(1);
@@ -92,7 +96,9 @@ test.describe('v2 features — built dist entries', () => {
     expect(matches).toContain('A');
     await expect(page.locator('#flowchart .vd-flowchart-find-highlight').first()).toBeVisible();
 
-    const historyBefore = await page.evaluate(() => (window as unknown as V2Window).editor.toJSON().nodes.length);
+    const historyBefore = await page.evaluate(
+      () => (window as unknown as V2Window).editor.toJSON().nodes.length,
+    );
     await page.evaluate(() => (window as unknown as V2Window).markHistory('e2e-mark'));
     await page.evaluate(() => (window as unknown as V2Window).zoomToSelection());
     const scale = await page.evaluate(

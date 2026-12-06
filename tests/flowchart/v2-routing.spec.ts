@@ -43,9 +43,15 @@ function pathPoints(d: string) {
 }
 
 // Does any straight segment between consecutive on-curve coordinates cross rect?
-function polylineCrossesRect(points: Array<{ x: number; y: number }>, rect: {
-  left: number; top: number; right: number; bottom: number;
-}) {
+function polylineCrossesRect(
+  points: Array<{ x: number; y: number }>,
+  rect: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  },
+) {
   for (let i = 1; i < points.length; i += 1) {
     const a = points[i - 1];
     const b = points[i];
@@ -62,9 +68,33 @@ describe('routing v2 — obstacle-aware orthogonal', () => {
   it('an orthogonal edge never crosses a third node between its endpoints', () => {
     const core = makeCore();
     // A left, C right, B stacked in the middle so the naive path crosses B.
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 100, width: 160, height: 80, text: 'A' });
-    const b = core.addNode({ id: 'b', type: 'rect', x: 260, y: 100, width: 160, height: 80, text: 'B' });
-    const c = core.addNode({ id: 'c', type: 'rect', x: 520, y: 100, width: 160, height: 80, text: 'C' });
+    core.addNode({
+      id: 'a',
+      type: 'rect',
+      x: 0,
+      y: 100,
+      width: 160,
+      height: 80,
+      text: 'A',
+    });
+    core.addNode({
+      id: 'b',
+      type: 'rect',
+      x: 260,
+      y: 100,
+      width: 160,
+      height: 80,
+      text: 'B',
+    });
+    core.addNode({
+      id: 'c',
+      type: 'rect',
+      x: 520,
+      y: 100,
+      width: 160,
+      height: 80,
+      text: 'C',
+    });
     core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'c', port: 'left' },
@@ -72,14 +102,31 @@ describe('routing v2 — obstacle-aware orthogonal', () => {
     });
     const d = core.element.querySelector('.vd-flowchart-edge-path')!.getAttribute('d')!;
     const points = pathPoints(d).map((p) => ({ x: p.x, y: p.y }));
+    const b = core.findNode('b');
     const bRect = { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
     expect(polylineCrossesRect(points, bRect)).toBe(false);
   });
 
   it('keeps the exact 1.6.1 geometry when no third node blocks the path', () => {
     const core = makeCore();
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 180, height: 96, text: 'A' });
-    const b = core.addNode({ id: 'b', type: 'rect', x: 0, y: 136, width: 180, height: 96, text: 'B' });
+    core.addNode({
+      id: 'a',
+      type: 'rect',
+      x: 0,
+      y: 0,
+      width: 180,
+      height: 96,
+      text: 'A',
+    });
+    core.addNode({
+      id: 'b',
+      type: 'rect',
+      x: 0,
+      y: 136,
+      width: 180,
+      height: 96,
+      text: 'B',
+    });
     core.addEdge({
       from: { nodeId: 'a', port: 'bottom' },
       to: { nodeId: 'b', port: 'top' },
@@ -95,10 +142,42 @@ describe('routing v2 — obstacle-aware orthogonal', () => {
 
   it('collectRouteObstacles pads all node rects and excludes endpoint ancestors', () => {
     const core = makeCore();
-    const lane = core.addNode({ id: 'lane', type: 'rect', x: 0, y: 0, width: 800, height: 400, data: { container: true } });
-    const inner = core.addNode({ id: 'inner', type: 'rect', x: 50, y: 60, width: 180, height: 96, parentId: 'lane' });
-    const target = core.addNode({ id: 'target', type: 'rect', x: 2000, y: 0, width: 100, height: 100 });
-    const blocker = core.addNode({ id: 'blocker', type: 'rect', x: 900, y: 0, width: 100, height: 100 });
+    core.addNode({
+      id: 'lane',
+      type: 'rect',
+      x: 0,
+      y: 0,
+      width: 800,
+      height: 400,
+      data: { container: true },
+    });
+    core.addNode({
+      id: 'inner',
+      type: 'rect',
+      x: 50,
+      y: 60,
+      width: 180,
+      height: 96,
+      parentId: 'lane',
+    });
+    core.addNode({
+      id: 'target',
+      type: 'rect',
+      x: 2000,
+      y: 0,
+      width: 100,
+      height: 100,
+    });
+    core.addNode({
+      id: 'blocker',
+      type: 'rect',
+      x: 900,
+      y: 0,
+      width: 100,
+      height: 100,
+    });
+    const inner = core.findNode('inner');
+    const target = core.findNode('target');
     const obstacles = collectRouteObstacles(core, inner, target, 16);
     expect(obstacles).not.toBeNull();
     // Third-party nodes are padded by the clearance on every side.
@@ -108,8 +187,6 @@ describe('routing v2 — obstacle-aware orthogonal', () => {
     expect(obstacles!.some((r) => r.left === 2000 && r.right === 2100)).toBe(true);
     // lane (ancestor of `inner`) is excluded entirely: exactly 3 obstacles.
     expect(obstacles).toHaveLength(3);
-    void lane;
-    void blocker;
   });
 
   it('routeAroundObstacles detours around a blocking rect', () => {
@@ -124,9 +201,16 @@ describe('routing v2 — obstacle-aware orthogonal', () => {
   });
 
   it('segmentsIntersect finds a crossing point', () => {
-    const hit = segmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 10, y: 0 });
+    const hit = segmentsIntersect(
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+      { x: 10, y: 0 },
+    );
     expect(hit).toEqual({ x: 5, y: 5 });
-    expect(segmentsIntersect({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 5, y: -5 }, { x: 5, y: 5 })).toBeNull();
+    expect(
+      segmentsIntersect({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 5, y: -5 }, { x: 5, y: 5 }),
+    ).toBeNull();
   });
 
   it('simplifyPoints drops collinear middles', () => {
@@ -148,8 +232,8 @@ describe('routing v2 — step and bus routes', () => {
     expect(FLOWCHART_EDGE_ROUTES).toContain('step');
     expect(FLOWCHART_EDGE_ROUTES).toContain('bus');
     const core = makeCore();
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 100, height: 60 });
-    const b = core.addNode({ id: 'b', type: 'rect', x: 300, y: 160, width: 100, height: 60 });
+    core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 100, height: 60 });
+    core.addNode({ id: 'b', type: 'rect', x: 300, y: 160, width: 100, height: 60 });
     const step = core.addEdge({
       from: { nodeId: 'a', port: 'right' },
       to: { nodeId: 'b', port: 'left' },
@@ -163,7 +247,9 @@ describe('routing v2 — step and bus routes', () => {
     expect(step.route).toBe('step');
     expect(bus.route).toBe('bus');
     const dOf = (id: string) =>
-      core.element.querySelector(`[data-edge-id="${id}"] .vd-flowchart-edge-path`)!.getAttribute('d')!;
+      core.element
+        .querySelector(`[data-edge-id="${id}"] .vd-flowchart-edge-path`)!
+        .getAttribute('d')!;
     const allNums = (d: string) => [...d.matchAll(/-?[\d.]+/g)].map((m) => Number(m[0]));
     const stepD = dOf(step.id);
     const busD = dOf(bus.id);
@@ -192,20 +278,38 @@ describe('routing v2 — autoJunction', () => {
   it('inserts a junction node where a new edge crosses an existing one', () => {
     const core = makeCore({ autoJunction: true });
     // Two long horizontal edges that cross once the diagonal is added.
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 100, height: 60 });
-    const b = core.addNode({ id: 'b', type: 'rect', x: 400, y: 0, width: 100, height: 60 });
-    const c = core.addNode({ id: 'c', type: 'rect', x: 0, y: 200, width: 100, height: 60 });
-    const d = core.addNode({ id: 'd', type: 'rect', x: 400, y: 200, width: 100, height: 60 });
-    core.addEdge({ from: { nodeId: 'a', port: 'right' }, to: { nodeId: 'b', port: 'left' }, route: 'straight' });
+    core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 100, height: 60 });
+    core.addNode({ id: 'b', type: 'rect', x: 400, y: 0, width: 100, height: 60 });
+    core.addNode({ id: 'c', type: 'rect', x: 0, y: 200, width: 100, height: 60 });
+    core.addNode({ id: 'd', type: 'rect', x: 400, y: 200, width: 100, height: 60 });
+    core.addEdge({
+      from: { nodeId: 'a', port: 'right' },
+      to: { nodeId: 'b', port: 'left' },
+      route: 'straight',
+    });
     // Diagonal crosses the first edge: from c to d is straight horizontal too...
     // Use a real crossing: c -> b (diagonal across a->b? no). Use a->d and c->b.
     core.removeEdge(core.documentData.edges[0].id);
-    core.addEdge({ from: { nodeId: 'a', port: 'bottom' }, to: { nodeId: 'c', port: 'top' }, route: 'straight' });
-    core.addEdge({ from: { nodeId: 'a', port: 'right' }, to: { nodeId: 'd', port: 'left' }, route: 'straight' });
+    core.addEdge({
+      from: { nodeId: 'a', port: 'bottom' },
+      to: { nodeId: 'c', port: 'top' },
+      route: 'straight',
+    });
+    core.addEdge({
+      from: { nodeId: 'a', port: 'right' },
+      to: { nodeId: 'd', port: 'left' },
+      route: 'straight',
+    });
     // Now c -> b crosses a -> d.
     const before = core.documentData.edges.length;
-    core.addEdge({ from: { nodeId: 'c', port: 'right' }, to: { nodeId: 'b', port: 'left' }, route: 'straight' });
-    const junctions = core.documentData.nodes.filter((n: { type: string }) => n.type === 'junction');
+    core.addEdge({
+      from: { nodeId: 'c', port: 'right' },
+      to: { nodeId: 'b', port: 'left' },
+      route: 'straight',
+    });
+    const junctions = core.documentData.nodes.filter(
+      (n: { type: string }) => n.type === 'junction',
+    );
     expect(junctions.length).toBeGreaterThanOrEqual(1);
     // The new edge itself (+1) was split through the junction (splice 1 -> 2, +1 net).
     expect(core.documentData.edges.length).toBe(before + 2);
@@ -220,15 +324,22 @@ describe('routing v2 — autoJunction', () => {
 
   it('does nothing when autoJunction is off (default)', () => {
     const core = makeCore();
-    const a = core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 100, height: 60 });
-    const b = core.addNode({ id: 'b', type: 'rect', x: 400, y: 0, width: 100, height: 60 });
-    const c = core.addNode({ id: 'c', type: 'rect', x: 0, y: 200, width: 100, height: 60 });
-    const d = core.addNode({ id: 'd', type: 'rect', x: 400, y: 200, width: 100, height: 60 });
-    core.addEdge({ from: { nodeId: 'a', port: 'right' }, to: { nodeId: 'd', port: 'left' }, route: 'straight' });
-    core.addEdge({ from: { nodeId: 'c', port: 'right' }, to: { nodeId: 'b', port: 'left' }, route: 'straight' });
-    expect(core.documentData.nodes.filter((n: { type: string }) => n.type === 'junction')).toHaveLength(0);
-    void b;
-    void c;
-    void d;
+    core.addNode({ id: 'a', type: 'rect', x: 0, y: 0, width: 100, height: 60 });
+    core.addNode({ id: 'b', type: 'rect', x: 400, y: 0, width: 100, height: 60 });
+    core.addNode({ id: 'c', type: 'rect', x: 0, y: 200, width: 100, height: 60 });
+    core.addNode({ id: 'd', type: 'rect', x: 400, y: 200, width: 100, height: 60 });
+    core.addEdge({
+      from: { nodeId: 'a', port: 'right' },
+      to: { nodeId: 'd', port: 'left' },
+      route: 'straight',
+    });
+    core.addEdge({
+      from: { nodeId: 'c', port: 'right' },
+      to: { nodeId: 'b', port: 'left' },
+      route: 'straight',
+    });
+    expect(
+      core.documentData.nodes.filter((n: { type: string }) => n.type === 'junction'),
+    ).toHaveLength(0);
   });
 });

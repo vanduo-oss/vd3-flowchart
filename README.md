@@ -41,8 +41,46 @@ This repo is monitored with [Snyk](https://snyk.io/?utm_source=open-source&utm_m
 
 | Export | Contents |
 | --- | --- |
-| `@vanduo-oss/vd3-flowchart` | `VdFlowchart`, `VdFlowchartCore`, layout, `FLOWCHART_*` (coloring, layer order, align/distribute, locking, `exportSvg`), `VD_FLOWCHART_VERSION`, `FLOWCHART_DOCUMENT_VERSION`, plugin API (`registerNodeType` / `registerEdgeRoute` / `registerLayout` / `registerTool`, `plugins` option/prop, `beforeChange` / `afterRender` / `beforeExport` middleware), migrators (`registerMigration`, `migrateDocument`, `load(data, { migrate: true })`) |
+| `@vanduo-oss/vd3-flowchart` | `VdFlowchart`, `VdFlowchartCore`, layout, `FLOWCHART_*` (coloring, layer order, align/distribute, locking, `exportSvg`), `VD_FLOWCHART_VERSION`, `FLOWCHART_DOCUMENT_VERSION`, plugin API (`registerNodeType` / `registerEdgeRoute` / `registerLayout` / `registerTool`, `plugins` option/prop, `beforeChange` / `afterRender` / `beforeExport` middleware), migrators (`registerMigration`, `migrateDocument`, `load(data, { migrate: true })`), interop (`importMermaid` / `toMermaid` / `importDot`, `exportPng`, `print`) |
+| `@vanduo-oss/vd3-flowchart/bpmn` | BPMN stencil plugin (`installBpmn`, `bpmnPlugin`, `BPMN_NODE_TYPES`) and BPMN 2.0 XML subset (`fromBpmnXml`, `toBpmnXml`) — no dependencies |
+| `@vanduo-oss/vd3-flowchart/yjs` | Optional Yjs binding (`attachYjs`, `loadYjs`); `yjs` is an optional peer loaded via dynamic `import('yjs')` only |
 | `@vanduo-oss/vd3-flowchart/css` | Stylesheet (`dist/vd3-flowchart.css`) |
+
+## v2 features
+
+Additive on top of 1.6.1; `toJSON()` stays document format `1.3.0` and writes the
+new optional fields (`node.parentId`, `node.ports`, `edge.points`) only when set:
+
+- **Ports v2** — node-type port lists with `label` / `maxConnections` and per-node
+  `node.ports` overrides; multiplicity is enforced in `addEdge` / `updateEdge`
+  (rejected connections emit `connect` with `{ error: 'port-full', edge: null }`),
+  and a `canConnect(from, to)` option can veto any pair. Default four side ports
+  are unchanged.
+- **Edge waypoints** — `edge.points` renders draggable handles on a selected edge
+  and every route (`curve`, `straight`, `orthogonal`, `step`, `bus`) passes
+  through them. Double-click a segment of a waypoint edge to insert a point;
+  Alt-drag a handle to delete it.
+- **Routing** — orthogonal routes avoid all node rects (padded), plus built-in
+  `'step'` and `'bus'` routes in `FLOWCHART_EDGE_ROUTES`; optional `autoJunction`
+  inserts a junction node where a new edge crosses an existing one.
+- **Containers / swimlanes** — `node.parentId` renders the parent as a lane behind
+  its children (header label, auto-grow, collapse, lock with drag clamping), and
+  `layout('lane')` stacks lanes vertically.
+- **Interop** — `importMermaid` / `toMermaid` (graph LR/TD/BT/RL subset, subgraphs
+  → containers), `importDot` subset, system clipboard under the
+  `application/vnd.vd3-flowchart+json` MIME with the internal clipboard as
+  fallback, `exportPng()` via canvas, and `print()`.
+- **Collaboration** — `attachProvider({ applyRemote, broadcast, onPresence })`
+  applies remote documents silently (no history entry) and renders presence
+  cursors in the overlay layer; `./yjs` binds a Y.Doc via dynamic import.
+- **UX** — `snapToGrid`, `gridLines` (`none`/`minor`/`major`), `zoomToSelection()`,
+  `find(text)` with highlights, `markHistory(label)`, `theme` (`light`/`dark`/`auto`
+  via `data-theme`), and `labels` for i18n. All are core options and Vue props.
+
+See [recipes/ports-waypoints.vue](recipes/ports-waypoints.vue),
+[recipes/mermaid-import.vue](recipes/mermaid-import.vue),
+[recipes/bpmn.vue](recipes/bpmn.vue), and
+[recipes/collab-provider.vue](recipes/collab-provider.vue).
 
 ## Plugins, middleware, and migrators
 
