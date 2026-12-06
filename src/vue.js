@@ -28,6 +28,7 @@ const EDITOR_OPTION_KEYS = [
   'maxScale',
   'minNodeSize',
   'maxNodeSize',
+  'plugins',
 ];
 
 export const VdFlowchart = defineComponent({
@@ -63,6 +64,8 @@ export const VdFlowchart = defineComponent({
     minNodeSize: { type: Number, default: undefined },
     /** Largest resizable-node side. Defaults to 420. Set it together with minNodeSize. */
     maxNodeSize: { type: Number, default: undefined },
+    /** Editor plugins: `{ install(editor, api) }` objects or bare functions. */
+    plugins: { type: Array, default: () => [] },
   },
   emits: ['change', 'select', 'viewport', 'connect', 'ready', 'history'],
   setup(props, { emit, expose }) {

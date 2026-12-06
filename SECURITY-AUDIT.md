@@ -1,4 +1,12 @@
-# Development audit exceptions
+# Security audit
+
+The published `@vanduo-oss/vd3-flowchart` package contains **zero third-party
+code**: the only runtime dependency is the `vue` peer (kept external by the
+build, which fails if anything else is externalized or bundled), and all icons
+are the first-party clean-room 24×24 `currentColor` set in `src/core/icons.js`.
+No Phosphor or other third-party path data, fonts, or snippets ship in `dist/`.
+
+## Development audit exceptions
 
 Reviewed again for the 1.5.0 release on 2026-10-25. The braces and uri-js
 advisories below still have no patched install path, so the existing exceptions

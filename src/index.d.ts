@@ -25,6 +25,12 @@ export {
   FLOWCHART_NODE_ALIGNMENTS,
   FLOWCHART_DISTRIBUTE_AXES,
   FLOWCHART_KEYBOARD_SHORTCUTS,
+  registerNodeType,
+  registerEdgeRoute,
+  registerLayout,
+  registerTool,
+  registerMigration,
+  migrateDocument,
 } from './core';
 
 export type {
@@ -67,4 +73,16 @@ export type {
   FlowchartHistoryEvent,
   FlowchartEventMap,
   VdFlowchartOptions,
+  FlowchartNodeTypeDefinition,
+  FlowchartShapeDescriptor,
+  FlowchartNodePort,
+  FlowchartEdgeRouteFn,
+  FlowchartRouteEndpoint,
+  FlowchartEdgeRouteResult,
+  FlowchartLayoutFn,
+  FlowchartToolDefinition,
+  FlowchartPlugin,
+  FlowchartPluginApi,
+  FlowchartBeforeChangeEvent,
+  MigrateDocumentResult,
 } from './core';

@@ -3,15 +3,15 @@
 // has been excised).
 
 export type FlowchartNodeType =
-  'rounded-rect' | 'rect' | 'diamond' | 'circle' | 'textbox' | 'label' | 'junction';
+  'rounded-rect' | 'rect' | 'diamond' | 'circle' | 'textbox' | 'label' | 'junction' | (string & {}); // plugin-registered node types
 
 export type FlowchartPort = 'top' | 'right' | 'bottom' | 'left';
 export type FlowchartEdgeMarker = 'none' | 'arrow' | 'dot';
-export type FlowchartEdgeRoute = 'curve' | 'straight' | 'orthogonal';
+export type FlowchartEdgeRoute = 'curve' | 'straight' | 'orthogonal' | (string & {});
 export type FlowchartEdgeStrokeStyle = 'solid' | 'dashed' | 'dotted' | 'animated';
 export type FlowchartEdgeKind = 'line' | 'arrow';
 export type FlowchartDirection = 'right' | 'left' | 'up' | 'down';
-export type LayoutMode = 'tree' | 'radial' | 'grid';
+export type LayoutMode = 'tree' | 'radial' | 'grid' | (string & {});
 export type FlowchartColorPreset =
   | 'default'
   | 'primary'
@@ -215,7 +215,12 @@ export interface LoadOptions {
   /** Keep the prior selection if the entity still exists after load. */
   preserveSelection?: boolean;
   /** Suppress change notification; an identical document is a no-op. Used by Vue data updates. */
-  silent?: boolean;
+  silent?: boolean; /**
+   * Run the registered migration chain (registerMigration) within the same major
+   * version before loading. Default false keeps the strict 1.x reject behavior;
+   * unknown majors are still rejected before any mutation either way.
+   */
+  migrate?: boolean;
 }
 
 export interface RemoveNodeOptions {
@@ -265,6 +270,113 @@ export interface FlowchartEventMap {
   connect: FlowchartConnectEvent;
   history: FlowchartHistoryEvent;
   ready: VdFlowchart;
+  /** Middleware: return false to cancel the mutation (no `change` fires). */
+  beforeChange: FlowchartBeforeChangeEvent;
+  /** Middleware: fired after every render(). */
+  afterRender: { options: Record<string, unknown> };
+  /** Middleware: receives the standalone <svg> element before exportSvg serializes it. */
+  beforeExport: SVGSVGElement;
+}
+
+/** A point or endpoint handed to a custom edge route: { point, port, node }. */
+export interface FlowchartRouteEndpoint {
+  point: { x: number; y: number };
+  port: FlowchartPort;
+  node: FlowchartNode | null;
+}
+
+/** Custom edge route result: world points (rounded polyline) or an explicit path. */
+export type FlowchartEdgeRouteResult =
+  Array<{ x: number; y: number }> | { d: string; labelX?: number; labelY?: number };
+
+/** Custom edge route: fn(from, to, ctx) -> points[] or { d, labelX, labelY }. */
+export type FlowchartEdgeRouteFn = (
+  from: FlowchartRouteEndpoint,
+  to: FlowchartRouteEndpoint,
+  ctx: unknown,
+) => FlowchartEdgeRouteResult;
+
+/** Shape descriptor returned by a node type's `shape` (or an SVG element). */
+export interface FlowchartShapeDescriptor {
+  tag: string;
+  attrs?: Record<string, string | number>;
+  text?: string;
+}
+
+/** Port entry of a node type: { id, side, x?, y? } (x/y are local overrides). */
+export interface FlowchartNodePort {
+  id: string;
+  side: FlowchartPort;
+  x?: number;
+  y?: number;
+}
+
+/**
+ * Custom node type definition for registerNodeType(). `shape(node, ctx)` returns
+ * an SVG element or a { tag, attrs, text? } descriptor; `ports` is a list of
+ * sides / port entries or a function of the node.
+ */
+export interface FlowchartNodeTypeDefinition {
+  type: string;
+  label?: string;
+  shape?: (node: FlowchartNode, ctx: unknown) => SVGElement | FlowchartShapeDescriptor;
+  ports?:
+    | FlowchartPort[]
+    | FlowchartNodePort[]
+    | ((node: FlowchartNode) => Array<FlowchartPort | FlowchartNodePort>);
+  defaultSize?: { width?: number; height?: number; text?: string };
+  resizable?: boolean;
+  textEditable?: boolean;
+  minWidth?: number;
+  minHeight?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+}
+
+/** Custom layout: fn(documentData, options) -> Map<id, {x, y}> (or plain object). */
+export type FlowchartLayoutFn = (
+  documentData: Partial<FlowchartDocument>,
+  options: LayoutOptions,
+) => Map<string, { x: number; y: number }> | Record<string, { x: number; y: number }>;
+
+/** Palette tool definition for registerTool(). */
+export interface FlowchartToolDefinition {
+  label?: string;
+  icon?: string;
+  onActivate?: (editor: VdFlowchart) => void;
+  onDeactivate?: (editor: VdFlowchart) => void;
+}
+
+/** Editor plugin: an object with install(editor, api) or a bare function. */
+export type FlowchartPlugin =
+  | ((editor: VdFlowchart, api: FlowchartPluginApi) => void)
+  | { name?: string; install: (editor: VdFlowchart, api: FlowchartPluginApi) => void };
+
+/** Registration functions handed to plugin install(). */
+export interface FlowchartPluginApi {
+  registerNodeType(def: FlowchartNodeTypeDefinition): unknown;
+  registerEdgeRoute(name: string, fn: FlowchartEdgeRouteFn): unknown;
+  registerLayout(mode: string, fn: FlowchartLayoutFn, meta?: { label?: string }): unknown;
+  registerTool(name: string, def?: FlowchartToolDefinition): unknown;
+  registerMigration(
+    from: string,
+    to: string,
+    fn: (doc: FlowchartDocument) => FlowchartDocument | void,
+  ): void;
+  migrateDocument(json: unknown): MigrateDocumentResult;
+}
+
+/** Payload of the `beforeChange` middleware; returning false cancels the mutation. */
+export interface FlowchartBeforeChangeEvent {
+  reason: string;
+  patch: Record<string, unknown>;
+  document: FlowchartDocument;
+}
+
+/** Result of migrateDocument(): the migrated document plus human-readable warnings. */
+export interface MigrateDocumentResult {
+  document: FlowchartDocument;
+  warnings: string[];
 }
 
 export interface VdFlowchartOptions {
@@ -296,6 +408,8 @@ export interface VdFlowchartOptions {
   minNodeSize?: number;
   /** Largest resizable-node side. Default `420`. Pair with `minNodeSize`. */
   maxNodeSize?: number;
+  /** Editor plugins, installed once each at construction (see FlowchartPlugin). */
+  plugins?: FlowchartPlugin[];
 }
 
 export class VdFlowchart {
@@ -461,6 +575,7 @@ export class VdFlowchart {
       | 'maxScale'
       | 'minNodeSize'
       | 'maxNodeSize'
+      | 'plugins'
     >,
   ): this;
   destroy(): void;
@@ -487,3 +602,32 @@ export const FLOWCHART_COLOR_PRESETS: readonly FlowchartColorPreset[];
 export const FLOWCHART_NODE_ALIGNMENTS: readonly FlowchartNodeAlignment[];
 export const FLOWCHART_DISTRIBUTE_AXES: readonly FlowchartDistributeAxis[];
 export const FLOWCHART_KEYBOARD_SHORTCUTS: readonly FlowchartKeyboardShortcuts[];
+
+/** Register a custom node type (or re-register a built-in). Shared by plugins. */
+export function registerNodeType(def: FlowchartNodeTypeDefinition): unknown;
+/** Register a custom edge route; `fn(from, to, ctx)` returns points[] or { d, labelX, labelY }. */
+export function registerEdgeRoute(name: string, fn: FlowchartEdgeRouteFn): unknown;
+/** Register a custom layout used by layout() and the toolbar select. */
+export function registerLayout(
+  mode: string,
+  fn: FlowchartLayoutFn,
+  meta?: { label?: string },
+): unknown;
+/** Register a palette tool. */
+export function registerTool(name: string, def?: FlowchartToolDefinition): unknown;
+/**
+ * Register a document migrator applied when migrating `from` -> `to`
+ * (e.g. '1.3.0' -> '1.4.0'). Chains are walked by migrateDocument().
+ */
+export function registerMigration(
+  from: string,
+  to: string,
+  fn: (doc: FlowchartDocument) => FlowchartDocument | void,
+): void;
+/**
+ * Walk the registered migration chain from `json.version` to
+ * FLOWCHART_DOCUMENT_VERSION within the same major. Returns
+ * { document, warnings }; the input is never mutated. Unknown majors throw
+ * before any migration runs.
+ */
+export function migrateDocument(json: unknown): MigrateDocumentResult;

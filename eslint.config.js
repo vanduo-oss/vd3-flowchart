@@ -34,6 +34,8 @@ export default [
         XMLSerializer: 'readonly',
         MutationObserver: 'readonly',
         ResizeObserver: 'readonly',
+        DOMParser: 'readonly',
+        queueMicrotask: 'readonly',
         IntersectionObserver: 'readonly',
         HTMLElement: 'readonly',
         Element: 'readonly',

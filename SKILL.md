@@ -14,6 +14,27 @@ Start from [the complete editor recipe](recipes/editor.vue). It includes two
 nodes, an edge, a controlled `data` prop, change events, read-only state, and undo.
 Give the editor a definite height. Set `auto-fit` for its first measurable layout.
 
+To add a custom node shape, edge route, layout, or palette tool, register it
+through the plugin API and pass it via the `plugins` prop (or the core
+`plugins` option) — see [the plugin recipe](recipes/plugin-node.vue):
+
+```js
+import { registerNodeType } from '@vanduo-oss/vd3-flowchart';
+registerNodeType({
+  type: 'hex',
+  defaultSize: { width: 160, height: 100, text: 'Hex' },
+  shape: (node) => ({ tag: 'polygon', attrs: { points: '...' } }),
+  ports: ['top', 'bottom'],
+});
+// <VdFlowchart :data="doc" :plugins="[{ install: (editor, api) => api.registerNodeType(...) }]" />
+```
+
+Built-ins register through the same functions (`registerNodeType`,
+`registerEdgeRoute`, `registerLayout`, `registerTool`). Middleware hooks are
+`editor.on('beforeChange', fn)` (return `false` to cancel a mutation),
+`afterRender`, and `beforeExport`. Unknown node types in loaded documents fall
+back to `rounded-rect` with a warning in `editor.loadWarnings`.
+
 ## State and persistence
 
 Local edits emit `change` with `{ reason, document }`. Feeding `document` back
@@ -24,6 +45,11 @@ Disabling history clears it; reenabling starts from the current document.
 Save `event.document` or `getInstance().toJSON()`. Core `load()` emits by default;
 catch validation errors so a failed import can be reported to the user. Unknown
 future versions and malformed JSON are rejected before changing current work.
+`load(data, { migrate: true })` first walks the migrator registry
+(`registerMigration(from, to, fn)`; `migrateDocument(json)` returns
+`{ document, warnings }` without mutating the input) within the same major
+version; unknown majors are still rejected before any mutation. Default
+`migrate: false` keeps the strict behavior.
 `FLOWCHART_DOCUMENT_VERSION` describes saved JSON; `VD_FLOWCHART_VERSION`
 describes the package release. Do not replace document versions with app versions.
 

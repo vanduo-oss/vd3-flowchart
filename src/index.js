@@ -19,4 +19,10 @@ export {
   FLOWCHART_NODE_ALIGNMENTS,
   FLOWCHART_DISTRIBUTE_AXES,
   FLOWCHART_KEYBOARD_SHORTCUTS,
+  registerNodeType,
+  registerEdgeRoute,
+  registerLayout,
+  registerTool,
+  registerMigration,
+  migrateDocument,
 } from './core.js';

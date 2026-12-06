@@ -16,6 +16,7 @@ import type {
   FlowchartNodeAlignment,
   FlowchartDistributeAxis,
   ExportSvgOptions,
+  FlowchartPlugin,
 } from './core';
 
 /** Loosely-typed document accepted by the `data` prop. */
@@ -56,6 +57,8 @@ export interface VdFlowchartProps {
   minNodeSize?: number;
   /** Largest resizable-node side. Defaults to 420. Set it together with `minNodeSize`. */
   maxNodeSize?: number;
+  /** Editor plugins installed once each on the core instance. */
+  plugins?: FlowchartPlugin[];
 }
 
 export interface VdFlowchartEmits {
