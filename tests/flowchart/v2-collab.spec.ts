@@ -195,8 +195,18 @@ describe('collab — ./yjs subpath (dynamic import only)', () => {
   });
 
   it('rejects with a helpful error when yjs is not installed and no ydoc is passed', async () => {
-    const core = makeCore();
-    await expect(attachYjs(core)).rejects.toThrow(/optional peer 'yjs'/);
+    vi.resetModules();
+    vi.doMock('yjs', () => {
+      throw new Error("Cannot find package 'yjs'");
+    });
+    try {
+      const { attachYjs: attachYjsNoPeer } = await import('../../src/yjs.js');
+      const core = makeCore();
+      await expect(attachYjsNoPeer(core)).rejects.toThrow(/optional peer 'yjs'/);
+    } finally {
+      vi.doUnmock('yjs');
+      vi.resetModules();
+    }
   });
 
   it('rejects a non-Y.Doc argument', async () => {
