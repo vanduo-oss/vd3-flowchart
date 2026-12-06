@@ -144,6 +144,61 @@ test.describe('v2 features — built dist entries', () => {
     expect(nonBlank).toBe(true);
   });
 
+  test('inspector json panel does not collapse to 0px at mobile panel height', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => {
+      const host = document.querySelector<HTMLElement>('#flowchart');
+      const body = document.querySelector<HTMLElement>('#flowchart .vd-flowchart-body');
+      if (host) {
+        host.style.width = '100%';
+        host.style.height = '560px';
+      }
+      if (body) {
+        body.style.gridTemplateRows = 'auto minmax(280px, 1fr) 154px';
+      }
+    });
+
+    const metrics = await page.evaluate(() => {
+      const inspector = document.querySelector<HTMLElement>(
+        '#flowchart .vd-flowchart-panel--inspector',
+      )!;
+      const jsonPanel = document.querySelector<HTMLElement>('#flowchart .vd-flowchart-json')!;
+      return {
+        inspectorOffsetHeight: inspector.offsetHeight,
+        inspectorClientHeight: inspector.clientHeight,
+        inspectorScrollHeight: inspector.scrollHeight,
+        jsonClientHeight: jsonPanel.clientHeight,
+        jsonScrollHeight: jsonPanel.scrollHeight,
+      };
+    });
+
+    expect(metrics.inspectorOffsetHeight).toBe(154);
+    expect(metrics.jsonClientHeight).toBeGreaterThan(0);
+    expect(metrics.jsonScrollHeight).toBeGreaterThan(0);
+    expect(metrics.inspectorScrollHeight).toBeGreaterThan(metrics.inspectorClientHeight);
+
+    const loadButton = page.locator("#flowchart [data-json-action='load']");
+    await loadButton.scrollIntoViewIfNeeded();
+    await expect(loadButton).toBeVisible();
+
+    const bounds = await page.evaluate(() => {
+      const shell = document
+        .querySelector<HTMLElement>('#flowchart .vd-flowchart-shell')!
+        .getBoundingClientRect();
+      const inspector = document
+        .querySelector<HTMLElement>('#flowchart .vd-flowchart-panel--inspector')!
+        .getBoundingClientRect();
+      const btn = document
+        .querySelector<HTMLElement>("#flowchart [data-json-action='load']")!
+        .getBoundingClientRect();
+      return { shell, inspector, btn };
+    });
+
+    expect(bounds.btn.top).toBeGreaterThanOrEqual(bounds.inspector.top);
+    expect(bounds.btn.bottom).toBeLessThanOrEqual(bounds.inspector.bottom + 1);
+    expect(bounds.btn.bottom).toBeLessThanOrEqual(bounds.shell.bottom + 1);
+  });
+
   test('no console errors', async () => {
     expect(errors).toEqual([]);
   });

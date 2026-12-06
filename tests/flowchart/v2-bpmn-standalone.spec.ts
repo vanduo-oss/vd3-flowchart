@@ -9,7 +9,7 @@
 // normalizeDocument with "Cannot read properties of undefined (reading
 // 'width')" because getNodeSpec('rounded-rect') found an empty registry.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { fromBpmnXml, installBpmn, toBpmnXml } from '../../src/bpmn.js';
 
@@ -50,5 +50,28 @@ describe('bpmn subpath standalone (own module graph, no root entry import)', () 
     expect(doc.nodes.find((node) => node.id === 'gw')?.type).toBe('bpmn:exclusive-gateway');
     expect(doc.nodes.find((node) => node.id === 'pool1')?.type).toBe('bpmn:pool');
     expect(toBpmnXml(doc)).toContain('<task id="check" name="Check stock" />');
+  });
+
+  it('toBpmnXml serializes bpmn:* nodes cleanly even before installBpmn() is called', async () => {
+    vi.resetModules();
+    const { toBpmnXml: standaloneToBpmnXml } = await import('../../src/bpmn.js');
+    const xml = standaloneToBpmnXml({
+      version: '1.4.0',
+      viewport: { x: 0, y: 0, scale: 1 },
+      nodes: [
+        { id: 's', type: 'bpmn:start-event', x: 0, y: 0, text: 'Start' },
+        { id: 't', type: 'bpmn:task', x: 120, y: 0, text: 'Work' },
+        { id: 'e', type: 'bpmn:end-event', x: 320, y: 0, text: 'Done' },
+      ],
+      edges: [
+        { id: 'e1', from: { nodeId: 's', port: 'right' }, to: { nodeId: 't', port: 'left' } },
+        { id: 'e2', from: { nodeId: 't', port: 'right' }, to: { nodeId: 'e', port: 'left' } },
+      ],
+    });
+    expect(xml).toContain('<startEvent id="s" name="Start" />');
+    expect(xml).toContain('<task id="t" name="Work" />');
+    expect(xml).toContain('<endEvent id="e" name="Done" />');
+    expect(xml).toContain('<sequenceFlow id="e1" sourceRef="s" targetRef="t" />');
+    expect(xml).toContain('<sequenceFlow id="e2" sourceRef="t" targetRef="e" />');
   });
 });

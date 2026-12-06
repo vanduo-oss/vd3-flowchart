@@ -410,6 +410,7 @@ export function fromBpmnXml(xml) {
 }
 
 export function toBpmnXml(doc, options = {}) {
+  installBpmn();
   const document = normalizeDocument(doc || {});
   const processId = options.processId || 'process-1';
   const pools = document.nodes.filter(
