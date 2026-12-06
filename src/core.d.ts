@@ -5,7 +5,9 @@
 export type FlowchartNodeType =
   'rounded-rect' | 'rect' | 'diamond' | 'circle' | 'textbox' | 'label' | 'junction' | (string & {}); // plugin-registered node types
 
-export type FlowchartPort = 'top' | 'right' | 'bottom' | 'left';
+// The four side ports, plus (ports v2) any named port id declared by a node
+// type's port list or a per-node `node.ports` override.
+export type FlowchartPort = 'top' | 'right' | 'bottom' | 'left' | (string & {});
 export type FlowchartEdgeMarker = 'none' | 'arrow' | 'dot';
 export type FlowchartEdgeRoute = 'curve' | 'straight' | 'orthogonal' | 'step' | 'bus' | (string & {});
 /** Grid line visibility: 'none' | 'minor' | 'major' (default 'minor'). */
@@ -736,7 +738,7 @@ export const FLOWCHART_KEYBOARD_SHORTCUTS: readonly FlowchartKeyboardShortcuts[]
 export const FLOWCHART_GRID_LINES: readonly FlowchartGridLines[];
 export const FLOWCHART_THEMES: readonly FlowchartTheme[];
 /** System-clipboard MIME type carrying a flowchart JSON document. */
-export const FLOWCHART_CLIPBOARD_MIME: string;
+export const FLOWCHART_CLIPBOARD_MIME: 'application/vnd.vd3-flowchart+json';
 /** Default UI strings for the `labels` option (i18n). */
 export const FLOWCHART_DEFAULT_LABELS: Record<string, string | ((...args: unknown[]) => string)>;
 

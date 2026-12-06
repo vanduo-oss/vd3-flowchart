@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>vd3-flowchart v2 features smoke</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/dist/vd3-flowchart.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: system-ui, sans-serif;
+        background: #ffffff;
+      }
+      #flowchart {
+        width: 1100px;
+        height: 480px;
+      }
+    </style>
+    <script type="importmap">
+      { "imports": { "vue": "/node_modules/vue/dist/vue.esm-browser.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="flowchart"></div>
+
+    <script type="module">
+      import { VdFlowchartCore, FLOWCHART_CLIPBOARD_MIME } from '/dist/index.js';
+      import { installBpmn, fromBpmnXml, toBpmnXml } from '/dist/bpmn.js';
+      import { attachYjs } from '/dist/yjs.js';
+
+      installBpmn();
+
+      const editor = new VdFlowchartCore({
+        element: '#flowchart',
+        history: true,
+        autoFit: true,
+        snapToGrid: true,
+        gridLines: 'major',
+        theme: 'dark',
+      });
+
+      // Mermaid import -> container + waypoints document.
+      const mermaid = [
+        'graph LR',
+        '  subgraph Lane[Approval]',
+        '    A[Start] --> B{Decision}',
+        '  end',
+        '  B -->|yes| C[End]',
+      ].join('\n');
+      const doc = editor.importMermaid(mermaid);
+      const edge = doc.edges[0];
+      editor.load(doc);
+      editor.updateEdge(edge.id, { route: 'orthogonal', points: [{ x: 300, y: 40 }] });
+
+      // BPMN round-trip.
+      const bpmnXml = toBpmnXml({
+        version: '1.3.0',
+        viewport: { x: 0, y: 0, scale: 1 },
+        nodes: [
+          { id: 'start', type: 'bpmn:start-event', x: 0, y: 0, width: 36, height: 36, text: '', data: {} },
+          { id: 't1', type: 'bpmn:task', x: 120, y: 0, width: 160, height: 96, text: 'Do it', data: {} },
+        ],
+        edges: [
+          {
+            id: 'f1',
+            from: { nodeId: 'start', port: 'right' },
+            to: { nodeId: 't1', port: 'left' },
+            kind: 'arrow',
+            startMarker: 'none',
+            endMarker: 'arrow',
+            strokeWidth: 2.25,
+            route: 'orthogonal',
+            label: '',
+            data: {},
+          },
+        ],
+      });
+      const bpmnDoc = fromBpmnXml(bpmnXml);
+
+      // Collaboration seam with a fake transport (no yjs installed: attachYjs
+      // without a ydoc must reject with the optional-peer guidance).
+      const broadcasted = [];
+      editor.attachProvider({ broadcast: (change) => broadcasted.push(change) });
+      editor.setPresence([{ id: 'u1', name: 'Ada', x: 50, y: 60 }]);
+      let yjsError = null;
+      try {
+        await attachYjs(editor);
+      } catch (error) {
+        yjsError = String(error.message || error);
+      }
+
+      window.__v2 = {
+        mime: FLOWCHART_CLIPBOARD_MIME,
+        bpmnNodes: bpmnDoc.nodes.length,
+        bpmnEdges: bpmnDoc.edges.length,
+        broadcasted: broadcasted.length,
+        yjsError,
+      };
+      window.editor = editor;
+      window.exportPng = (options) => editor.exportPng(options);
+      window.toJSON = () => editor.toJSON();
+      window.toMermaid = () => editor.toMermaid();
+      window.find = (text) => editor.find(text);
+      window.zoomToSelection = () => editor.zoomToSelection();
+      window.markHistory = (label) => editor.markHistory(label);
+      window.__ready = true;
+    </script>
+  </body>
+</html>
