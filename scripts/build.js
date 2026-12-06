@@ -24,9 +24,19 @@ function resetDistDirectory() {
   mkdirSync(distDir, { recursive: true });
 }
 
-async function buildEntry(format, outfile) {
+// Additional subpath entries (./bpmn, ./yjs) build with the same contract as
+// the root entry: bundle from src/, `vue` the only external, no minify. The
+// ./yjs entry only reaches 'yjs' through a non-literal dynamic import, which
+// esbuild leaves untouched — so no extra external is ever recorded.
+const ENTRIES = [
+  { entry: 'index.js', esm: 'index.js', cjs: 'index.cjs' },
+  { entry: 'bpmn.js', esm: 'bpmn.js', cjs: 'bpmn.cjs' },
+  { entry: 'yjs.js', esm: 'yjs.js', cjs: 'yjs.cjs' },
+];
+
+async function buildEntry(entryPoint, format, outfile) {
   const result = await esbuild.build({
-    entryPoints: [src('index.js')],
+    entryPoints: [src(entryPoint)],
     outfile: dist(outfile),
     bundle: true,
     format,
@@ -108,10 +118,12 @@ function writeMetafile() {
 async function build() {
   resetDistDirectory();
 
-  await buildEntry('esm', 'index.js');
-  await buildEntry('cjs', 'index.cjs');
+  for (const entry of ENTRIES) {
+    await buildEntry(entry.entry, 'esm', entry.esm);
+    await buildEntry(entry.entry, 'cjs', entry.cjs);
+  }
 
-  for (const decl of ['index.d.ts', 'core.d.ts', 'vue.d.ts']) {
+  for (const decl of ['index.d.ts', 'core.d.ts', 'vue.d.ts', 'bpmn.d.ts', 'yjs.d.ts']) {
     copyFileSync(src(decl), dist(decl));
   }
   copyFileSync(src('styles.css'), dist('vd3-flowchart.css'));
@@ -121,7 +133,7 @@ async function build() {
   const exportCount = assertExportsExist();
 
   console.log(
-    `Built @vanduo-oss/vd3-flowchart: esm + cjs; ${exportCount} export targets verified; isolation + vue-external checks passed.`,
+    `Built @vanduo-oss/vd3-flowchart: ${ENTRIES.length} entries (esm + cjs each); ${exportCount} export targets verified; isolation + vue-external checks passed.`,
   );
 }
 

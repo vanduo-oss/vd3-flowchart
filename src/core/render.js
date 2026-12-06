@@ -9,7 +9,9 @@ import {
   edgeVisualScale,
   formatNumber,
   formatScale,
+  getChildrenByParent,
   getRegisteredNodeType,
+  isContainerNode,
   isNodeResizable,
   nodeVisualScale,
   normalizeEdgeStrokeStyle,
@@ -64,6 +66,8 @@ export function applyRenderMethods(proto) {
 
   proto.renderScene = function renderScene() {
     this.syncSelectedNodeIds();
+    // Containers auto-grow to their children before anything renders.
+    this.syncContainerBounds?.();
     const viewport = this.documentData.viewport;
     this.world.setAttribute(
       'transform',
@@ -104,7 +108,14 @@ export function applyRenderMethods(proto) {
       this.previewLayer.appendChild(this.renderPreviewEdge(this.interaction));
     }
 
-    this.documentData.nodes.forEach((node) => {
+    // Containers/swimlanes render behind everything else (stable sort keeps
+    // the 1.6.1 order when no containers exist).
+    const renderOrder = [...this.documentData.nodes].sort((a, b) => {
+      const aContainer = isContainerNode(this.documentData.nodes, a) ? 1 : 0;
+      const bContainer = isContainerNode(this.documentData.nodes, b) ? 1 : 0;
+      return bContainer - aContainer; // containers first => painted behind
+    });
+    renderOrder.forEach((node) => {
       if (hidden.has(node.id)) return;
       const element = this.renderNode(node);
       this.nodesLayer.appendChild(element);
@@ -123,6 +134,9 @@ export function applyRenderMethods(proto) {
         }
       }
     }
+
+    // Collaboration presence cursors live in the overlay layer (aria-hidden).
+    this.renderPresence?.();
 
     this.syncConnectingState();
   };
@@ -235,6 +249,34 @@ export function applyRenderMethods(proto) {
 
     group.appendChild(visiblePath);
     group.appendChild(hitPath);
+
+    // Waypoints: draggable handles on the path while the edge is selected.
+    if (
+      selected &&
+      !this.readonly &&
+      Array.isArray(edge.points) &&
+      edge.points.length &&
+      this.textEditor?.edgeId !== edge.id
+    ) {
+      const scale = this.documentData.viewport.scale || 1;
+      const size = 9 / scale;
+      const waypointGroup = svgEl('g', { class: 'vd-flowchart-waypoints' });
+      edge.points.forEach((point, index) => {
+        waypointGroup.appendChild(
+          svgEl('rect', {
+            class: 'vd-flowchart-waypoint',
+            x: formatNumber(point.x - size / 2),
+            y: formatNumber(point.y - size / 2),
+            width: formatNumber(size),
+            height: formatNumber(size),
+            rx: formatNumber(size / 4),
+            'data-edge-id': edge.id,
+            'data-waypoint': String(index),
+          }),
+        );
+      });
+      group.appendChild(waypointGroup);
+    }
 
     if (edge.label && this.textEditor?.edgeId !== edge.id) {
       const labelOffset = visual < 0.999 ? formatNumber(8 * visual) : 8;
@@ -354,8 +396,10 @@ export function applyRenderMethods(proto) {
     const resizing =
       this.interaction?.kind === 'resize-node' && this.interaction.nodeId === node.id;
     const editing = this.textEditor?.nodeId === node.id;
+    // Containers/swimlanes (parentId) render as a lane behind their children.
+    const container = isContainerNode(this.documentData.nodes, node);
     const group = svgEl('g', {
-      class: `vd-flowchart-node${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${resizing ? ' is-resizing' : ''}${editing ? ' is-editing' : ''}${node.locked ? ' is-locked' : ''}`,
+      class: `vd-flowchart-node${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${resizing ? ' is-resizing' : ''}${editing ? ' is-editing' : ''}${node.locked ? ' is-locked' : ''}${container ? ' is-container' : ''}`,
       transform: `translate(${formatNumber(node.x)} ${formatNumber(node.y)})`,
       'data-node-id': node.id,
     });
@@ -386,9 +430,23 @@ export function applyRenderMethods(proto) {
     if (node.fill) shape.style.fill = node.fill;
     if (node.stroke) shape.style.stroke = node.stroke;
     group.appendChild(shape);
-    const textEl = this.renderNodeText(node);
-    if (node.textColor) textEl.style.fill = node.textColor;
-    group.appendChild(textEl);
+    if (container) {
+      // Lane header label at the top-left; the centered body text is hidden
+      // for containers (the header carries the lane title).
+      const header = svgEl('text', {
+        class: 'vd-flowchart-container-header',
+        x: formatNumber(12),
+        y: formatNumber(24),
+        'data-node-id': node.id,
+      });
+      header.textContent = node.text || node.id;
+      if (node.textColor) header.style.fill = node.textColor;
+      group.appendChild(header);
+    } else {
+      const textEl = this.renderNodeText(node);
+      if (node.textColor) textEl.style.fill = node.textColor;
+      group.appendChild(textEl);
+    }
     if (node.locked) {
       group.appendChild(this.renderLockBadge(node));
     }
@@ -451,6 +509,25 @@ export function applyRenderMethods(proto) {
           d: `M ${formatNumber(position.x - arm)} ${formatNumber(position.y)} H ${formatNumber(position.x + arm)} M ${formatNumber(position.x)} ${formatNumber(position.y - arm)} V ${formatNumber(position.y + arm)}`,
         }),
       );
+      // Ports v2: labeled ports render their label next to the handle.
+      if (entry.label) {
+        const normal = getPortNormal(entry.side);
+        const labelOffset = (CONNECTION_PORT_RADIUS + 10) / scale;
+        const label = svgEl('text', {
+          class: 'vd-flowchart-port-label',
+          x: formatNumber(position.x + normal.x * labelOffset),
+          y: formatNumber(position.y + normal.y * labelOffset),
+          'text-anchor': normal.x !== 0 ? (normal.x > 0 ? 'start' : 'end') : 'middle',
+          'dominant-baseline': 'middle',
+          'data-node-id': node.id,
+          'data-port': port,
+        });
+        if (normal.y !== 0) {
+          label.setAttribute('dy', normal.y > 0 ? '0.9em' : '-0.4em');
+        }
+        label.textContent = entry.label;
+        portGroup.appendChild(label);
+      }
       group.appendChild(portGroup);
     });
     if (collapseToggle) group.appendChild(collapseToggle);
@@ -462,7 +539,11 @@ export function applyRenderMethods(proto) {
   // placed beyond the connection handle on the side its branch leaves from.
   proto.renderCollapseToggle = function renderCollapseToggle(node, soloSelected) {
     const outgoing = this.sceneOutgoing || this.getOutgoingMap();
-    const childIds = (outgoing.get(node.id) || []).filter((id) => id !== node.id);
+    const childIds = [
+      ...(outgoing.get(node.id) || []).filter((id) => id !== node.id),
+      // Containers collapse their parentId children as well.
+      ...getChildrenByParent(this.documentData.nodes, node.id).map((child) => child.id),
+    ];
     if (!childIds.length) return null;
     const count = node.collapsed
       ? this.countCollapsedDescendants(

@@ -10,21 +10,25 @@ import {
   DEFAULT_MAX_SCALE,
   DEFAULT_MIN_NODE_SIZE,
   DEFAULT_MIN_SCALE,
+  FLOWCHART_CLIPBOARD_MIME,
   FLOWCHART_COLOR_PRESETS,
   FLOWCHART_DISTRIBUTE_AXES,
   FLOWCHART_DOCUMENT_VERSION,
   FLOWCHART_EDGE_MARKERS,
   FLOWCHART_EDGE_ROUTES,
   FLOWCHART_EDGE_STROKE_STYLES,
+  FLOWCHART_GRID_LINES,
   FLOWCHART_KEYBOARD_SHORTCUTS,
   FLOWCHART_NODE_ALIGNMENTS,
   FLOWCHART_NODE_TYPES,
   FLOWCHART_PORTS,
+  FLOWCHART_THEMES,
   MAX_EDGES,
   MAX_NODES,
   VD_FLOWCHART_VERSION,
   clamp,
   installPlugins,
+  isPlainObject,
   migrateDocument,
   nextId,
   normalizeBoundPair,
@@ -39,6 +43,8 @@ import {
   toFiniteNumber,
   applyModelMethods,
 } from './model.js';
+import { FLOWCHART_DEFAULT_LABELS } from './panels.js';
+import { installFeatures } from '../features/index.js';
 import { applyHistoryMethods } from './history.js';
 import { applySelectionMethods } from './selection.js';
 import { applyViewportMethods } from './viewport.js';
@@ -97,6 +103,23 @@ export class VdFlowchart {
     this.coalesceInsertedText = false;
     this.keyboardShortcuts = normalizeKeyboardShortcuts(options.keyboardShortcuts);
     this.snapGuides = options.snapGuides !== false;
+    // v2 UX options (additive; defaults keep the 1.6.1 behavior).
+    this.snapToGrid = Boolean(options.snapToGrid);
+    this.gridLines = FLOWCHART_GRID_LINES.includes(options.gridLines) ? options.gridLines : 'minor';
+    this.theme = FLOWCHART_THEMES.includes(options.theme) ? options.theme : null;
+    this.canConnect = typeof options.canConnect === 'function' ? options.canConnect : null;
+    this.autoJunction = Boolean(options.autoJunction);
+    this.labels = {
+      ...FLOWCHART_DEFAULT_LABELS,
+      ...(isPlainObject(options.labels) ? options.labels : {}),
+    };
+    this.t = (key, ...args) => {
+      const value = this.labels?.[key];
+      if (typeof value === 'function') return value(...args);
+      if (typeof value === 'string') return value;
+      const fallback = [...args].reverse().find((arg) => typeof arg === 'string');
+      return fallback ?? key;
+    };
     this.minimapEnabled = options.minimap !== false;
     this.autoLayout = Boolean(options.autoLayout);
     this.minimapFrame = 0;
@@ -128,6 +151,8 @@ export class VdFlowchart {
     this.handleOutsidePointerDown = this.handleOutsidePointerDown.bind(this);
 
     installPlugins(this, options.plugins);
+    // v2 features attach as instance members (prototype surface stays pinned).
+    installFeatures(this, options);
 
     this.buildShell();
     this.bindEvents();
@@ -175,6 +200,9 @@ export {
   FLOWCHART_NODE_ALIGNMENTS,
   FLOWCHART_DISTRIBUTE_AXES,
   FLOWCHART_KEYBOARD_SHORTCUTS,
+  FLOWCHART_GRID_LINES,
+  FLOWCHART_THEMES,
+  FLOWCHART_CLIPBOARD_MIME,
   migrateDocument,
   registerEdgeRoute,
   registerLayout,
@@ -183,3 +211,6 @@ export {
   registerTool,
 };
 export { applyModelMethods } from './model.js';
+export { FLOWCHART_DEFAULT_LABELS } from './panels.js';
+// Pure interop helpers (mermaid/DOT) are part of the core entry surface too.
+export { parseMermaid, toMermaid, parseDot } from '../features/interop.js';

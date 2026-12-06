@@ -1488,3 +1488,72 @@
 .vd-flowchart-node-lock-icon {
   fill: var(--vd-flowchart-muted);
 }
+
+/* --- v2 features: ports v2 labels, waypoints, containers, presence, find ----- */
+
+.vd-flowchart-port-label {
+  fill: var(--vd-flowchart-muted);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke;
+  stroke: var(--vd-flowchart-panel);
+  stroke-width: 3px;
+}
+
+.vd-flowchart-waypoint {
+  fill: var(--vd-flowchart-panel);
+  stroke: var(--vd-flowchart-accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+}
+
+.vd-flowchart-waypoint:hover {
+  fill: var(--vd-flowchart-accent);
+}
+
+.vd-flowchart-node.is-container .vd-flowchart-node-shape {
+  fill: color-mix(in srgb, var(--vd-flowchart-panel) 55%, transparent);
+  stroke-dasharray: 10 6;
+}
+
+.vd-flowchart-container-header {
+  fill: var(--vd-flowchart-text);
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.vd-flowchart-presence {
+  pointer-events: none;
+}
+
+.vd-flowchart-presence-cursor path {
+  vector-effect: non-scaling-stroke;
+}
+
+.vd-flowchart-presence-name {
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--vd-flowchart-panel);
+  stroke-width: 3px;
+}
+
+.vd-flowchart-node.vd-flowchart-find-highlight .vd-flowchart-node-shape,
+.vd-flowchart-node-text.vd-flowchart-find-highlight {
+  stroke: var(--vd-flowchart-accent);
+  stroke-width: 3px;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--vd-flowchart-accent) 65%, transparent));
+}
+
+.vd-flowchart-grid--major {
+  pointer-events: none;
+}
+
+.vd-flowchart-bpmn-glyph {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

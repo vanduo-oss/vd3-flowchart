@@ -1,10 +1,11 @@
 // Pointer/keyboard handlers, drag/marquee, inline text editor, clipboard.
 
 import { PORT_DIRECTIONS, findNearestNode, findSpatialNeighbor } from '../mindmap.js';
-import { buildEdgePath } from './edges.js';
+import { buildEdgePath, edgePolylinePoints } from './edges.js';
 import {
   DEFAULT_EDGE_ROUTE,
   DEFAULT_EDGE_STROKE_WIDTH,
+  buildPortIdsByNode,
   clamp,
   clampNodeHeight,
   clampNodeWidth,
@@ -14,6 +15,8 @@ import {
   edgeVisualScale,
   formatNumber,
   getBounds,
+  getChildrenByParent,
+  isContainerNode,
   isNodeResizable,
   isNodeTextEditable,
   nodeVisualScale,
@@ -429,6 +432,7 @@ export function applyInteractionsMethods(proto) {
     this.documentData.nodes.push(...nodes);
     const nodeIds = new Set(this.documentData.nodes.map((node) => node.id));
     const usedEdgeIds = new Set(this.documentData.edges.map((edge) => edge.id));
+    const portIdsByNode = buildPortIdsByNode(this.documentData.nodes);
     group.edges.forEach((data, index) => {
       const edge = normalizeEdge(
         {
@@ -440,6 +444,7 @@ export function applyInteractionsMethods(proto) {
         this.documentData.edges.length + index,
         nodeIds,
         usedEdgeIds,
+        portIdsByNode,
       );
       if (edge) this.documentData.edges.push(edge);
     });
@@ -468,22 +473,33 @@ export function applyInteractionsMethods(proto) {
     if (!this.selection) return false;
     if (this.hasMultiSelection()) {
       this.clipboard = { kind: 'nodes', data: this.captureNodeGroup() };
+      this.writeSystemClipboard?.();
       return true;
     }
     if (this.selection.kind === 'node') {
       const node = this.findNode(this.selection.id);
       if (!node) return false;
       this.clipboard = { kind: 'node', data: deepClone(node) };
+      this.writeSystemClipboard?.();
       return true;
     }
     const edge = this.findEdge(this.selection.id);
     if (!edge) return false;
     this.clipboard = { kind: 'edge', data: deepClone(edge) };
+    this.writeSystemClipboard?.();
     return true;
   };
 
   proto.pasteClipboard = function pasteClipboard() {
-    if (!this.clipboard || this.readonly) return false;
+    if (this.readonly) return false;
+    // System clipboard first (custom MIME) when there is no internal payload —
+    // e.g. a fresh page pasting what another tab copied. Falls back to the
+    // internal in-memory clipboard, which is the 1.6.1 behavior.
+    if (!this.clipboard && this.readSystemClipboard) {
+      const started = this.readSystemClipboard();
+      if (started) return true;
+    }
+    if (!this.clipboard) return false;
 
     if (this.clipboard.kind === 'node') {
       this.pasteNodeData(this.clipboard.data);
@@ -506,6 +522,7 @@ export function applyInteractionsMethods(proto) {
       this.documentData.edges.length,
       nodeIds,
       usedIds,
+      buildPortIdsByNode(this.documentData.nodes),
     );
     if (!edge) return false;
 
@@ -557,6 +574,35 @@ export function applyInteractionsMethods(proto) {
     const edgeTarget = event.target.closest('[data-edge-id]');
     if (edgeTarget && !event.target.closest('[data-edge-endpoint]')) {
       const edgeId = edgeTarget.getAttribute('data-edge-id');
+      const edge = this.findEdge(edgeId);
+      // Waypoints: double-click on a segment of an edge that already has
+      // waypoints (or Alt+double-click) inserts a new point at the pointer;
+      // the plain 1.6.1 double-click on a fresh edge still opens the label editor.
+      if (edge && (event.altKey || (Array.isArray(edge.points) && edge.points.length))) {
+        const world = this.clientToWorld(event.clientX || 0, event.clientY || 0);
+        const points = [...(edge.points || [])];
+        const anchor = edgePolylinePoints(edge, this.findNode(edge.from.nodeId), this.findNode(edge.to.nodeId), this);
+        let insertIndex = points.length;
+        let bestDistance = Infinity;
+        for (let index = 1; index < anchor.length; index += 1) {
+          const a = anchor[index - 1];
+          const b = anchor[index];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const lengthSq = dx * dx + dy * dy || 1;
+          const t = clamp(((world.x - a.x) * dx + (world.y - a.y) * dy) / lengthSq, 0, 1);
+          const distance = Math.hypot(world.x - (a.x + t * dx), world.y - (a.y + t * dy));
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            insertIndex = Math.min(index, points.length);
+          }
+        }
+        points.splice(insertIndex, 0, { x: formatNumber(world.x), y: formatNumber(world.y) });
+        this.updateEdge(edgeId, { points }, { reason: 'edge:waypoint' });
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (edgeId && this.startEdgeLabelEdit(edgeId)) {
         event.preventDefault();
         event.stopPropagation();
@@ -619,6 +665,7 @@ export function applyInteractionsMethods(proto) {
     const resizeTarget = event.target.closest('[data-resize-handle]');
     const edgeTarget = event.target.closest('[data-edge-id]');
     const endpointTarget = event.target.closest('[data-edge-endpoint]');
+    const waypointTarget = event.target.closest('[data-waypoint]');
 
     if (endpointTarget && !this.readonly) {
       const edgeId = endpointTarget.getAttribute('data-edge-id');
@@ -736,6 +783,34 @@ export function applyInteractionsMethods(proto) {
       return;
     }
 
+    if (waypointTarget && !this.readonly) {
+      // Waypoint handles: Alt-drag deletes the point; a plain press starts a drag.
+      const edgeId = waypointTarget.getAttribute('data-edge-id');
+      const index = Number(waypointTarget.getAttribute('data-waypoint'));
+      const edge = this.findEdge(edgeId);
+      if (!edge || !Array.isArray(edge.points) || !edge.points[index]) return;
+      if (event.altKey) {
+        const points = edge.points.filter((_, pointIndex) => pointIndex !== index);
+        this.updateEdge(edgeId, { points }, { reason: 'edge:waypoint' });
+        event.preventDefault();
+        return;
+      }
+      this.reconnectEdgeId = null;
+      this.select({ kind: 'edge', id: edgeId });
+      this.interaction = {
+        kind: 'drag-waypoint',
+        pointerId: event.pointerId,
+        edgeId,
+        index,
+        startWorld: this.clientToWorld(event.clientX, event.clientY),
+        origin: { ...edge.points[index] },
+        moved: false,
+      };
+      this.capturePointer(event.pointerId);
+      event.preventDefault();
+      return;
+    }
+
     if (edgeTarget) {
       const edgeId = edgeTarget.getAttribute('data-edge-id');
       if (!this.readonly) {
@@ -752,10 +827,25 @@ export function applyInteractionsMethods(proto) {
       this.reconnectEdgeId = null;
       const nodeId = nodeTarget.getAttribute('data-node-id');
       // Pressing a node that is part of a group keeps the group and drags it.
-      const groupIds =
+      let groupIds =
         this.hasMultiSelection() && this.isNodeSelected(nodeId)
           ? this.getSelectedNodeIds()
           : [nodeId];
+      // Dragging a container moves its parentId descendants with it.
+      if (!this.readonly && isContainerNode(this.documentData.nodes, this.findNode(nodeId))) {
+        const descendants = new Set(groupIds);
+        let grew = true;
+        while (grew) {
+          grew = false;
+          this.documentData.nodes.forEach((node) => {
+            if (node.parentId && descendants.has(node.parentId) && !descendants.has(node.id)) {
+              descendants.add(node.id);
+              grew = true;
+            }
+          });
+        }
+        groupIds = [...descendants];
+      }
       if (groupIds.length > 1) this.selectNodes(groupIds, { primary: nodeId });
       else this.select({ kind: 'node', id: nodeId });
 
@@ -853,13 +943,28 @@ export function applyInteractionsMethods(proto) {
       if (snapY) guides = guides.concat(guideSegments('y', snapY.lines, snapped));
     }
 
+    // snapToGrid rounds the dragged group's origin to the grid (Alt still wins).
+    if (this.snapToGrid && !interaction.snapDisabled) {
+      const grid = this.gridSize;
+      const bounds = interaction.bounds;
+      dx += Math.round((bounds.left + dx) / grid) * grid - (bounds.left + dx);
+      dy += Math.round((bounds.top + dy) / grid) * grid - (bounds.top + dy);
+    }
+
     let changed = false;
     interaction.nodeIds.forEach((id) => {
       const node = this.findNode(id);
       const origin = interaction.origins.get(id);
       if (!node || !origin) return;
-      const nextX = formatNumber(origin.x + dx);
-      const nextY = formatNumber(origin.y + dy);
+      let nextX = formatNumber(origin.x + dx);
+      let nextY = formatNumber(origin.y + dy);
+      // Containers with a locked parent clamp the child inside the parent rect;
+      // unlocked parents auto-grow instead (syncContainerBounds on render).
+      const parent = node.parentId ? this.findNode(node.parentId) : null;
+      if (parent && parent.locked) {
+        nextX = formatNumber(clamp(nextX, parent.x, parent.x + parent.width - node.width));
+        nextY = formatNumber(clamp(nextY, parent.y, parent.y + parent.height - node.height));
+      }
       if (nextX === node.x && nextY === node.y) return;
       node.x = nextX;
       node.y = nextY;
@@ -925,6 +1030,24 @@ export function applyInteractionsMethods(proto) {
   proto.handlePointerMove = function handlePointerMove(event) {
     if (!this.interaction || this.interaction.pointerId !== event.pointerId) return;
 
+    if (this.interaction.kind === 'drag-waypoint') {
+      const interaction = this.interaction;
+      const edge = this.findEdge(interaction.edgeId);
+      if (!edge || !Array.isArray(edge.points) || !edge.points[interaction.index]) return;
+      let world = this.clientToWorld(event.clientX, event.clientY);
+      if (this.snapToGrid) {
+        const grid = this.gridSize;
+        world = { x: Math.round(world.x / grid) * grid, y: Math.round(world.y / grid) * grid };
+      }
+      const point = { x: formatNumber(world.x), y: formatNumber(world.y) };
+      if (point.x !== edge.points[interaction.index].x || point.y !== edge.points[interaction.index].y) {
+        edge.points[interaction.index] = point;
+        interaction.moved = true;
+        this.render({ inspector: false, json: false });
+      }
+      return;
+    }
+
     if (this.interaction.kind === 'drag-node') {
       this.moveDraggedNodes(event);
       return;
@@ -989,6 +1112,7 @@ export function applyInteractionsMethods(proto) {
         this.interaction.source.nodeId,
         this.interaction.previousSnap,
         this.interaction.fromPoint,
+        this.interaction.source,
       );
       if (snapTarget) {
         this.interaction.target = { nodeId: snapTarget.node.id, port: snapTarget.port };
@@ -1019,6 +1143,9 @@ export function applyInteractionsMethods(proto) {
         this.interaction.endpoint === 'from'
           ? this.interaction.toPoint
           : this.interaction.fromPoint,
+        this.interaction.endpoint === 'from'
+          ? { nodeId: edge.to.nodeId, port: edge.to.port }
+          : { nodeId: edge.from.nodeId, port: edge.from.port },
       );
 
       if (this.interaction.endpoint === 'from') {
@@ -1071,6 +1198,17 @@ export function applyInteractionsMethods(proto) {
     this.interaction = null;
     this.releasePointerCapture(interaction.pointerId);
     this.syncConnectingState();
+
+    if (interaction.kind === 'drag-waypoint') {
+      if (interaction.moved) {
+        const edge = this.findEdge(interaction.edgeId);
+        this.render({ inspector: true, json: true });
+        this.emitChange('edge:waypoint', { edge: deepClone(edge) });
+      } else {
+        this.render({ inspector: false, json: false });
+      }
+      return;
+    }
 
     if (interaction.kind === 'resize-node') {
       if (interaction.moved) {
@@ -1130,6 +1268,7 @@ export function applyInteractionsMethods(proto) {
             interaction.source.nodeId,
             interaction.previousSnap,
             interaction.fromPoint,
+            interaction.source,
           );
       if (snapTarget && snapTarget.node) {
         const edge = this.addEdge({
@@ -1222,9 +1361,20 @@ export function applyInteractionsMethods(proto) {
     excludeNodeId,
     previousSnap = null,
     referencePoint = null,
+    sourceEndpoint = null,
   ) {
     const snapPadding = CONNECTION_SNAP_PADDING / this.documentData.viewport.scale;
     const hysteresisMargin = CONNECTION_HYSTERESIS / this.documentData.viewport.scale;
+
+    // The optional canConnect(from, to) hook vetoes a candidate target port.
+    const allowed = (node, port) => {
+      if (typeof this.canConnect !== 'function' || !sourceEndpoint) return true;
+      try {
+        return this.canConnect(sourceEndpoint, { nodeId: node.id, port }) !== false;
+      } catch {
+        return false;
+      }
+    };
 
     const best = this.getVisibleNodes().reduce((candidate, node) => {
       if (node.id === excludeNodeId || node.locked) return candidate;
@@ -1232,6 +1382,7 @@ export function applyInteractionsMethods(proto) {
       if (distanceToBounds > snapPadding) return candidate;
       const nearest = pickPortForNode(node, worldPoint, referencePoint);
       if (!nearest) return candidate;
+      if (!allowed(node, nearest.port)) return candidate;
       const score = distanceToBounds * 1000 + nearest.distance;
       if (!candidate || score < candidate.score) {
         return {

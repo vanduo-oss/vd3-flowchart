@@ -29,6 +29,12 @@ const required = [
   'dist/index.d.ts',
   'dist/core.d.ts',
   'dist/vue.d.ts',
+  'dist/bpmn.js',
+  'dist/bpmn.cjs',
+  'dist/bpmn.d.ts',
+  'dist/yjs.js',
+  'dist/yjs.cjs',
+  'dist/yjs.d.ts',
   'dist/vd3-flowchart.css',
 ];
 const forbidden = ['openspec/', 'tests/', 'scripts/', 'src/'];
@@ -95,9 +101,17 @@ try {
     esm,
     [
       "import { VdFlowchart, VdFlowchartCore, VD_FLOWCHART_VERSION } from '@vanduo-oss/vd3-flowchart';",
+      "import { installBpmn, bpmnPlugin, toBpmnXml, fromBpmnXml, BPMN_NODE_TYPES } from '@vanduo-oss/vd3-flowchart/bpmn';",
+      "import { attachYjs, loadYjs } from '@vanduo-oss/vd3-flowchart/yjs';",
       "if (VdFlowchart == null) throw new Error('Vue export missing');",
       "if (typeof VdFlowchartCore !== 'function') throw new Error('Core export missing');",
       `if (VD_FLOWCHART_VERSION !== ${JSON.stringify(manifest.version)}) throw new Error('Version mismatch');`,
+      "if (typeof installBpmn !== 'function' || typeof bpmnPlugin?.install !== 'function') throw new Error('bpmn subpath missing');",
+      "if (!Array.isArray(BPMN_NODE_TYPES) || !BPMN_NODE_TYPES.includes('bpmn:task')) throw new Error('bpmn stencil missing');",
+      "if (typeof toBpmnXml !== 'function' || typeof fromBpmnXml !== 'function') throw new Error('bpmn xml fns missing');",
+      "if (typeof attachYjs !== 'function' || typeof loadYjs !== 'function') throw new Error('yjs subpath missing');",
+      // The ./yjs entry must import cleanly WITHOUT yjs installed (dynamic import only).
+      "if (typeof toBpmnXml({ nodes: [], edges: [] }) !== 'string') throw new Error('toBpmnXml broken');",
     ].join('\n'),
   );
   execFileSync('node', [esm], { cwd: consumer, stdio: 'inherit' });
@@ -117,9 +131,13 @@ try {
     cjs,
     [
       "const { VdFlowchart, VdFlowchartCore, VD_FLOWCHART_VERSION } = require('@vanduo-oss/vd3-flowchart');",
+      "const bpmn = require('@vanduo-oss/vd3-flowchart/bpmn');",
+      "const yjs = require('@vanduo-oss/vd3-flowchart/yjs');",
       "if (VdFlowchart == null) throw new Error('Vue export missing');",
       "if (typeof VdFlowchartCore !== 'function') throw new Error('Core export missing');",
       `if (VD_FLOWCHART_VERSION !== ${JSON.stringify(manifest.version)}) throw new Error('Version mismatch');`,
+      "if (typeof bpmn.installBpmn !== 'function') throw new Error('bpmn cjs subpath missing');",
+      "if (typeof yjs.attachYjs !== 'function') throw new Error('yjs cjs subpath missing');",
     ].join('\n'),
   );
   execFileSync('node', [cjs], { cwd: cjsDir, stdio: 'inherit' });

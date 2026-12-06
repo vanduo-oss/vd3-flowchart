@@ -4,14 +4,19 @@ import {
   DEFAULT_MAX_SCALE,
   DEFAULT_MIN_SCALE,
   DEFAULT_WORLD_EXTENT,
+  FLOWCHART_GRID_LINES,
   WIDE_WORLD_EXTENT,
   clamp,
   formatNumber,
   formatScale,
   getBounds,
+  nextId,
   normalizeViewport,
+  svgEl,
   toFiniteNumber,
 } from './model.js';
+
+export const GRID_MAJOR_FACTOR = 4;
 
 // Attaches the viewport methods to the editor prototype (mixin).
 export function applyViewportMethods(proto) {
@@ -119,6 +124,60 @@ export function applyViewportMethods(proto) {
     pattern.setAttribute('width', String(tile));
     pattern.setAttribute('height', String(tile));
     path.setAttribute('d', `M ${tile} 0 L 0 0 0 ${tile}`);
+
+    // gridLines: 'none' | 'minor' | 'major' (default 'minor' = 1.6.1 look).
+    const mode = FLOWCHART_GRID_LINES.includes(this.gridLines) ? this.gridLines : 'minor';
+    if (mode === 'none') {
+      this.gridRect?.setAttribute('visibility', 'hidden');
+      this.gridRectMajor?.setAttribute('visibility', 'hidden');
+      return;
+    }
+    this.gridRect?.setAttribute('visibility', mode === 'minor' ? 'visible' : 'hidden');
+    if (mode === 'major') {
+      // Lazily add the major-lines layer so the default DOM is unchanged.
+      if (!this.gridRectMajor) {
+        this.gridMajorPatternId = nextId('flowchart-grid-major');
+        const majorPattern = svgEl('pattern', {
+          id: this.gridMajorPatternId,
+          width: this.gridSize * GRID_MAJOR_FACTOR,
+          height: this.gridSize * GRID_MAJOR_FACTOR,
+          patternUnits: 'userSpaceOnUse',
+        });
+        majorPattern.appendChild(
+          svgEl('path', {
+            d: `M ${this.gridSize * GRID_MAJOR_FACTOR} 0 L 0 0 0 ${this.gridSize * GRID_MAJOR_FACTOR}`,
+            fill: 'none',
+            stroke: 'var(--vd-flowchart-border)',
+            'stroke-opacity': 0.9,
+            'stroke-width': 1,
+          }),
+        );
+        this.svg.querySelector('defs')?.appendChild(majorPattern);
+        this.gridRectMajor = svgEl('rect', {
+          class: 'vd-flowchart-grid vd-flowchart-grid--major',
+          x: -extent / 2,
+          y: -extent / 2,
+          width: extent,
+          height: extent,
+          fill: `url(#${this.gridMajorPatternId})`,
+        });
+        this.world.insertBefore(this.gridRectMajor, this.gridRect.nextSibling);
+      }
+      this.gridRectMajor.setAttribute('x', String(-extent / 2));
+      this.gridRectMajor.setAttribute('y', String(-extent / 2));
+      this.gridRectMajor.setAttribute('width', String(extent));
+      this.gridRectMajor.setAttribute('height', String(extent));
+      this.gridRectMajor.setAttribute('visibility', 'visible');
+      const majorPattern = this.svg.querySelector(`#${this.gridMajorPatternId}`);
+      const majorTile = tile * GRID_MAJOR_FACTOR;
+      majorPattern?.setAttribute('width', String(majorTile));
+      majorPattern?.setAttribute('height', String(majorTile));
+      majorPattern
+        ?.querySelector('path')
+        ?.setAttribute('d', `M ${majorTile} 0 L 0 0 0 ${majorTile}`);
+    } else {
+      this.gridRectMajor?.setAttribute('visibility', 'hidden');
+    }
   };
 
   proto.setViewport = function setViewport(viewport) {

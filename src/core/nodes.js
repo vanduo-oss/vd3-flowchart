@@ -20,13 +20,18 @@ import {
   emitBeforeChange,
   formatNumber,
   getBounds,
+  getChildrenByParent,
   getLayoutDef,
+  getNodePorts,
   getNodeSpec,
+  getPortEntry,
+  isContainerNode,
   isNodeTextEditable,
   isPlainObject,
   normalizeColorPreset,
   normalizeNode,
   normalizeNodeType,
+  normalizePortList,
   registerNodeType,
   sanitizeCssColor,
   sanitizeId,
@@ -162,28 +167,10 @@ for (const [type, spec] of Object.entries(DEFAULT_NODE_SPECS)) {
   });
 }
 
-function normalizePortEntry(entry) {
-  if (typeof entry === 'string') return { id: entry, side: entry };
-  if (!isPlainObject(entry)) return null;
-  const side = entry.side || entry.id;
-  if (!FLOWCHART_PORTS.includes(side)) return null;
-  const port = { id: entry.id || side, side };
-  if (Number.isFinite(entry.x)) port.x = Number(entry.x);
-  if (Number.isFinite(entry.y)) port.y = Number(entry.y);
-  return port;
-}
-
-// Connection ports of a node: the plugin-registered list when its type defines
-// one, otherwise the four built-in sides. Entries are { id, side, x?, y? } with
-// x/y optional local-coordinate overrides for the side anchor.
-export function getNodePorts(node) {
-  const spec = getNodeSpec(node?.type);
-  const ports = spec?.ports;
-  const entries =
-    typeof ports === 'function' ? ports(node) : Array.isArray(ports) ? ports : FLOWCHART_PORTS;
-  const normalized = (entries || []).map(normalizePortEntry).filter(Boolean);
-  return normalized.length ? normalized : FLOWCHART_PORTS.map((side) => ({ id: side, side }));
-}
+// Port normalization and the effective port list (node.ports override, then
+// the type's declared ports, then the four built-in sides) live in model.js —
+// re-exported here so existing import sites keep working.
+export { getNodePorts, getPortEntry, normalizePortList } from './model.js';
 
 export function splitLongToken(token, maxChars) {
   const result = [];
@@ -248,6 +235,17 @@ export function estimateChars(width) {
 }
 
 export function getPortPosition(node, port) {
+  // Ports v2: a named port resolves through the node's port list (local x/y
+  // override, else its side anchor). Side ports keep the exact 1.6.1 geometry.
+  if (node && !FLOWCHART_PORTS.includes(port)) {
+    const entry = getPortEntry(node, port);
+    if (entry) {
+      if (entry.x != null && entry.y != null) {
+        return { x: node.x + entry.x, y: node.y + entry.y };
+      }
+      port = entry.side;
+    }
+  }
   switch (port) {
     case 'top':
       return { x: node.x + node.width / 2, y: node.y };
@@ -275,11 +273,12 @@ export function getNearestPort(node, point) {
   return getNodePorts(node).reduce((best, entry) => {
     const portPoint =
       entry.x != null && entry.y != null
-        ? { x: entry.x, y: entry.y }
+        ? { x: node.x + entry.x, y: node.y + entry.y }
         : getPortPosition(node, entry.side);
     const distance = Math.hypot(point.x - portPoint.x, point.y - portPoint.y);
     if (!best || distance < best.distance) {
-      return { port: entry.side, point: portPoint, distance };
+      // Named ports report their id (default ports: id === side, unchanged).
+      return { port: entry.id, point: portPoint, distance };
     }
     return best;
   }, null);
@@ -480,7 +479,12 @@ export function applyNodesMethods(proto) {
     const seen = new Set();
     const queue = [nodeId];
     for (let index = 0; index < queue.length; index += 1) {
-      (outgoing.get(queue[index]) || []).forEach((childId) => {
+      // Tree children (via edges) plus container children (via parentId).
+      const childIds = [
+        ...(outgoing.get(queue[index]) || []),
+        ...getChildrenByParent(this.documentData.nodes, queue[index]).map((child) => child.id),
+      ];
+      childIds.forEach((childId) => {
         if (seen.has(childId) || !hidden.has(childId)) return;
         seen.add(childId);
         queue.push(childId);
@@ -495,7 +499,10 @@ export function applyNodesMethods(proto) {
     if (!node) return false;
     const next = Boolean(collapsed);
     if (Boolean(node.collapsed) === next) return false;
-    if (next && !this.getChildNodes(node.id).length) return false;
+    // Containers (parentId children) collapse too — generalized 1.6.1 semantics.
+    if (next && !this.getChildNodes(node.id).length && !getChildrenByParent(this.documentData.nodes, node.id).length) {
+      return false;
+    }
     if (!emitBeforeChange(this, 'node:collapse', { nodeId: node.id, collapsed: next })) {
       return false;
     }
@@ -798,12 +805,17 @@ export function applyNodesMethods(proto) {
     if (this.readonly) return this;
     if (!emitBeforeChange(this, 'layout', { mode })) return this;
     const layoutDef = getLayoutDef(mode);
-    const resolvedMode = layoutDef ? layoutDef.mode : 'tree';
+    // 'lane' stacks containers/swimlanes vertically; it is a built-in mode that
+    // deliberately stays out of LAYOUT_MODES / the toolbar select (pinned lists).
+    const resolvedMode = mode === 'lane' ? 'lane' : layoutDef ? layoutDef.mode : 'tree';
     this.layoutMode = resolvedMode;
     this.syncArrangeSelect();
-    const rawPositions = layoutDef
-      ? layoutDef.fn(this.documentData, options)
-      : computeLayout(this.documentData, resolvedMode, options);
+    const rawPositions =
+      resolvedMode === 'lane'
+        ? computeLayout(this.documentData, 'lane', options)
+        : layoutDef
+          ? layoutDef.fn(this.documentData, options)
+          : computeLayout(this.documentData, resolvedMode, options);
     const positions =
       rawPositions instanceof Map ? rawPositions : new Map(Object.entries(rawPositions || {}));
     if (!positions.size) return this;
@@ -874,6 +886,20 @@ export function applyNodesMethods(proto) {
     if ('locked' in patch) {
       if (patch.locked) node.locked = true;
       else delete node.locked;
+    }
+    if ('parentId' in patch) {
+      const parentId = sanitizeId(patch.parentId);
+      const nodeIds = new Set(this.documentData.nodes.map((item) => item.id));
+      if (parentId && parentId !== node.id && nodeIds.has(parentId)) {
+        node.parentId = parentId;
+      } else {
+        delete node.parentId;
+      }
+    }
+    if ('ports' in patch) {
+      const ports = normalizePortList(patch.ports);
+      if (ports) node.ports = ports;
+      else delete node.ports;
     }
 
     if (isPlainObject(patch.data)) {

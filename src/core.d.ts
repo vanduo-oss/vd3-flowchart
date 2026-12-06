@@ -7,7 +7,11 @@ export type FlowchartNodeType =
 
 export type FlowchartPort = 'top' | 'right' | 'bottom' | 'left';
 export type FlowchartEdgeMarker = 'none' | 'arrow' | 'dot';
-export type FlowchartEdgeRoute = 'curve' | 'straight' | 'orthogonal' | (string & {});
+export type FlowchartEdgeRoute = 'curve' | 'straight' | 'orthogonal' | 'step' | 'bus' | (string & {});
+/** Grid line visibility: 'none' | 'minor' | 'major' (default 'minor'). */
+export type FlowchartGridLines = 'none' | 'minor' | 'major';
+/** Shell theme: 'light' | 'dark' | 'auto' (data-theme; 'auto' uses the CSS cascade). */
+export type FlowchartTheme = 'light' | 'dark' | 'auto';
 export type FlowchartEdgeStrokeStyle = 'solid' | 'dashed' | 'dotted' | 'animated';
 export type FlowchartEdgeKind = 'line' | 'arrow';
 export type FlowchartDirection = 'right' | 'left' | 'up' | 'down';
@@ -60,6 +64,10 @@ export interface FlowchartNode {
   textColor?: string;
   /** Present (and true) only when the node is locked against drag/resize/delete. */
   locked?: true;
+  /** Container/swimlane parent (omitted at top level); the parent renders as a lane. */
+  parentId?: string;
+  /** Per-instance port override (ports v2); wins over the type's port list. */
+  ports?: FlowchartNodePort[];
 }
 
 export interface FlowchartEndpoint {
@@ -82,6 +90,8 @@ export interface FlowchartEdge {
   color?: Exclude<FlowchartColorPreset, 'default'> | string;
   /** Stroke pattern style (omitted when `'solid'`). */
   strokeStyle?: Exclude<FlowchartEdgeStrokeStyle, 'solid'>;
+  /** Draggable waypoints the route passes through (omitted when empty; 2dp). */
+  points?: Array<{ x: number; y: number }>;
 }
 
 export interface FlowchartNodeColorPatch {
@@ -136,13 +146,18 @@ export interface FlowchartNodeInput {
   stroke?: string | null;
   textColor?: string | null;
   locked?: boolean;
+  /** Container/swimlane parent id (renders the parent as a lane). */
+  parentId?: string | null;
+  /** Per-instance port override (ports v2). */
+  ports?: Array<FlowchartPort | FlowchartNodePort> | null;
   /** Place relative to another node instead of at the viewport center. */
   relativeTo?: string | FlowchartRelativeTo;
 }
 
 export interface FlowchartEndpointInput {
   nodeId?: string;
-  port?: FlowchartPort;
+  /** Side port or a named port id declared by the node's type / node.ports. */
+  port?: FlowchartPort | string;
 }
 
 export interface FlowchartEdgeInput {
@@ -159,6 +174,8 @@ export interface FlowchartEdgeInput {
   label?: string;
   color?: FlowchartColorPreset | string | null;
   strokeStyle?: FlowchartEdgeStrokeStyle | null;
+  /** Draggable waypoints the route passes through. */
+  points?: Array<{ x: number; y: number }> | null;
   data?: Record<string, unknown>;
 }
 
@@ -215,12 +232,15 @@ export interface LoadOptions {
   /** Keep the prior selection if the entity still exists after load. */
   preserveSelection?: boolean;
   /** Suppress change notification; an identical document is a no-op. Used by Vue data updates. */
-  silent?: boolean; /**
+  silent?: boolean;
+  /**
    * Run the registered migration chain (registerMigration) within the same major
    * version before loading. Default false keeps the strict 1.x reject behavior;
    * unknown majors are still rejected before any mutation either way.
    */
   migrate?: boolean;
+  /** Collaboration: apply a remote document silently WITHOUT a history entry. */
+  fromProvider?: boolean;
 }
 
 export interface RemoveNodeOptions {
@@ -254,7 +274,14 @@ export interface FlowchartViewportEvent {
 }
 
 export interface FlowchartConnectEvent {
-  edge: FlowchartEdge;
+  edge: FlowchartEdge | null;
+  /** Set when the connection was rejected (ports v2 multiplicity / canConnect). */
+  error?: 'port-full' | 'forbidden' | string;
+  nodeId?: string;
+  port?: string;
+  maxConnections?: number;
+  from?: FlowchartEndpoint;
+  to?: FlowchartEndpoint;
 }
 
 export interface FlowchartHistoryEvent {
@@ -303,10 +330,14 @@ export interface FlowchartShapeDescriptor {
   text?: string;
 }
 
-/** Port entry of a node type: { id, side, x?, y? } (x/y are local overrides). */
+/** Port entry of a node type: { id, side, label?, maxConnections?, x?, y? }. */
 export interface FlowchartNodePort {
   id: string;
   side: FlowchartPort;
+  /** Optional label rendered next to the port handle. */
+  label?: string;
+  /** Maximum incident edges on this port (enforced by addEdge/updateEdge). */
+  maxConnections?: number;
   x?: number;
   y?: number;
 }
@@ -324,6 +355,7 @@ export interface FlowchartNodeTypeDefinition {
     | FlowchartPort[]
     | FlowchartNodePort[]
     | ((node: FlowchartNode) => Array<FlowchartPort | FlowchartNodePort>);
+  /** Ports v2 entries may carry label/maxConnections on the type level too. */
   defaultSize?: { width?: number; height?: number; text?: string };
   resizable?: boolean;
   textEditable?: boolean;
@@ -379,6 +411,46 @@ export interface MigrateDocumentResult {
   warnings: string[];
 }
 
+/** UI string overrides for the `labels` option; functions receive interpolation args. */
+export type FlowchartLabels = Record<string, string | ((...args: unknown[]) => string)>;
+
+/** Connection validation hook consulted by the connect tool and addEdge/updateEdge. */
+export type FlowchartCanConnect = (
+  from: { nodeId: string; port: string },
+  to: { nodeId: string; port: string },
+) => boolean;
+
+/** A remote presence cursor rendered in the overlay layer. */
+export interface FlowchartPresenceUser {
+  id: string;
+  name?: string;
+  x: number;
+  y: number;
+  color?: string;
+}
+
+/** Transport-agnostic collaboration provider (see attachProvider). */
+export interface FlowchartProvider {
+  applyRemote?: (doc: Partial<FlowchartDocument>) => void;
+  broadcast?: (change: FlowchartChangeEvent) => void;
+  onPresence?: (list: FlowchartPresenceUser[]) => void;
+}
+
+export interface ExportPngOptions {
+  /** Raster scale factor (default 2). */
+  scale?: number;
+  /** Background: CSS color, 'theme', or 'transparent'. */
+  background?: string;
+  /** Padding in world units (same as exportSvg). */
+  padding?: number;
+}
+
+export interface PrintOptions {
+  title?: string;
+  background?: string;
+  padding?: number;
+}
+
 export interface VdFlowchartOptions {
   element?: Element | string;
   /** Alias for `element`. */
@@ -396,6 +468,18 @@ export interface VdFlowchartOptions {
   keyboardShortcuts?: FlowchartKeyboardShortcuts;
   /** Snap dragged nodes to other nodes' edges and centres; Alt bypasses (default true). */
   snapGuides?: boolean;
+  /** Additionally snap dragged nodes (and waypoints) to the grid (default false). */
+  snapToGrid?: boolean;
+  /** Background grid lines: 'none' | 'minor' | 'major' (default 'minor'). */
+  gridLines?: FlowchartGridLines;
+  /** Shell theme via data-theme: 'light' | 'dark' | 'auto' (default: CSS cascade). */
+  theme?: FlowchartTheme;
+  /** UI string overrides (see FLOWCHART_DEFAULT_LABELS). */
+  labels?: FlowchartLabels;
+  /** Connection validation hook consulted in the connect tool and addEdge/updateEdge. */
+  canConnect?: FlowchartCanConnect;
+  /** Auto-insert a junction node when edges cross (default false). */
+  autoJunction?: boolean;
   /** Show the overview minimap; it hides on canvases narrower than 480px (default true). */
   minimap?: boolean;
   /** Re-run the current tree or radial layout after insertions, in the same undo step (default false). */
@@ -548,6 +632,47 @@ export class VdFlowchart {
   toJSON(): FlowchartDocument;
   /** Serialize visible scene to a cropped, standalone `<svg>` string. */
   exportSvg(options?: ExportSvgOptions): string;
+  /** Rasterize exportSvg() through a canvas; resolves a PNG data URL. */
+  exportPng(options?: ExportPngOptions): Promise<string>;
+  /** Open a print window with the SVG export and @media print styles. */
+  print(options?: PrintOptions): boolean;
+
+  // Interop (v2)
+  /** Parse a mermaid `graph LR/TD/BT/RL` subset into a document (throws with line number). */
+  importMermaid(text: string): FlowchartDocument;
+  /** Parse a DOT `digraph { a -> b [label="x"] }` subset into a document. */
+  importDot(text: string): FlowchartDocument;
+  /** Emit the mermaid subset from the current document. */
+  toMermaid(options?: { direction?: 'LR' | 'TD' | 'BT' | 'RL' }): string;
+  /** Write the internal clipboard to the system clipboard (custom MIME) when available. */
+  writeSystemClipboard(): Promise<boolean>;
+  /** Read the system clipboard's custom MIME; null when unavailable, else Promise<boolean>. */
+  readSystemClipboard(): Promise<boolean> | null;
+  /** Async paste from the system clipboard (custom MIME) with remapped ids. */
+  pasteSystemClipboard(): Promise<boolean> | null;
+
+  // Collaboration (v2)
+  attachProvider(provider: FlowchartProvider): this;
+  detachProvider(): this;
+  /** Apply a remote document silently (no history entry) via the attached provider. */
+  applyRemote(doc: Partial<FlowchartDocument>): this;
+  /** Render remote presence cursors into the overlay layer. */
+  setPresence(list: FlowchartPresenceUser[]): this;
+  renderPresence(): void;
+
+  // UX (v2)
+  /** Frame the current selection (or a selected edge's endpoints). */
+  zoomToSelection(): this;
+  /** Find nodes by text; selects + centres matches and marks them .vd-flowchart-find-highlight. */
+  find(text: string): string[];
+  /** Push a named undo checkpoint (bypasses coalescing). */
+  markHistory(label?: string): this;
+  /** Apply the `theme` option to the shell (data-theme). */
+  applyTheme(): this;
+  /** Re-apply chrome labels after a `labels` update. */
+  syncChromeLabels(): this;
+  /** Auto-grow containers/swimlanes to their children bbox + padding. */
+  syncContainerBounds(): void;
 
   // Text editing
   startTextEdit(nodeId: string, options?: StartTextEditOptions): boolean;
@@ -569,6 +694,12 @@ export class VdFlowchart {
       | 'historyLimit'
       | 'keyboardShortcuts'
       | 'snapGuides'
+      | 'snapToGrid'
+      | 'gridLines'
+      | 'theme'
+      | 'labels'
+      | 'canConnect'
+      | 'autoJunction'
       | 'minimap'
       | 'autoLayout'
       | 'minScale'
@@ -602,6 +733,22 @@ export const FLOWCHART_COLOR_PRESETS: readonly FlowchartColorPreset[];
 export const FLOWCHART_NODE_ALIGNMENTS: readonly FlowchartNodeAlignment[];
 export const FLOWCHART_DISTRIBUTE_AXES: readonly FlowchartDistributeAxis[];
 export const FLOWCHART_KEYBOARD_SHORTCUTS: readonly FlowchartKeyboardShortcuts[];
+export const FLOWCHART_GRID_LINES: readonly FlowchartGridLines[];
+export const FLOWCHART_THEMES: readonly FlowchartTheme[];
+/** System-clipboard MIME type carrying a flowchart JSON document. */
+export const FLOWCHART_CLIPBOARD_MIME: string;
+/** Default UI strings for the `labels` option (i18n). */
+export const FLOWCHART_DEFAULT_LABELS: Record<string, string | ((...args: unknown[]) => string)>;
+
+/** Parse a mermaid `graph LR/TD/BT/RL` subset into a document (throws with a line number). */
+export function parseMermaid(text: string): FlowchartDocument;
+/** Emit the mermaid subset from a document. */
+export function toMermaid(
+  doc: Partial<FlowchartDocument>,
+  options?: { direction?: 'LR' | 'TD' | 'BT' | 'RL' },
+): string;
+/** Parse a DOT `digraph { a -> b [label="x"] }` subset into a document. */
+export function parseDot(text: string): FlowchartDocument;
 
 /** Register a custom node type (or re-register a built-in). Shared by plugins. */
 export function registerNodeType(def: FlowchartNodeTypeDefinition): unknown;

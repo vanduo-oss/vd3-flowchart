@@ -15,7 +15,15 @@ import type {
   FlowchartNodeColorPatch,
   FlowchartNodeAlignment,
   FlowchartDistributeAxis,
+  FlowchartGridLines,
+  FlowchartTheme,
+  FlowchartLabels,
+  FlowchartCanConnect,
+  FlowchartProvider,
+  FlowchartPresenceUser,
   ExportSvgOptions,
+  ExportPngOptions,
+  PrintOptions,
   FlowchartPlugin,
 } from './core';
 
@@ -45,6 +53,18 @@ export interface VdFlowchartProps {
   keyboardShortcuts?: FlowchartKeyboardShortcuts;
   /** Snap dragged nodes to alignment guides; Alt bypasses (default true). */
   snapGuides?: boolean;
+  /** Additionally snap dragged nodes to the grid (default false). */
+  snapToGrid?: boolean;
+  /** Background grid lines: 'none' | 'minor' | 'major' (default 'minor'). */
+  gridLines?: FlowchartGridLines;
+  /** Color theme via data-theme on the shell: 'light' | 'dark' | 'auto'. */
+  theme?: FlowchartTheme;
+  /** UI string overrides for i18n (see FLOWCHART_DEFAULT_LABELS). */
+  labels?: FlowchartLabels;
+  /** Connection validation hook canConnect(from, to) -> boolean. */
+  canConnect?: FlowchartCanConnect;
+  /** Auto-insert a junction node when edges cross (default false). */
+  autoJunction?: boolean;
   /** Show the overview minimap (default true). */
   minimap?: boolean;
   /** Re-run the current layout after keyboard or handle insertions (default false). */
@@ -105,6 +125,16 @@ export interface VdFlowchartExposed {
   pasteSelection(): FlowchartNode | FlowchartNode[] | null;
   cutSelection(): boolean;
   exportSvg(options?: ExportSvgOptions): string;
+  exportPng(options?: ExportPngOptions): Promise<string>;
+  print(options?: PrintOptions): boolean;
+  importMermaid(text: string): FlowchartDocument | null;
+  importDot(text: string): FlowchartDocument | null;
+  toMermaid(options?: { direction?: 'LR' | 'TD' | 'BT' | 'RL' }): string;
+  attachProvider(provider: FlowchartProvider): unknown;
+  detachProvider(): void;
+  zoomToSelection(): void;
+  find(text: string): string[];
+  markHistory(label?: string): unknown;
 }
 
 /* eslint-disable @typescript-eslint/no-empty-object-type -- DefineComponent filler params */

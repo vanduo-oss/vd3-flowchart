@@ -42,6 +42,77 @@ export const TOOLBAR_ACTIONS = [
   { action: 'redo', label: 'Redo', icon: 'redo' },
 ];
 
+// Default UI strings for the `labels` option (i18n). Values are strings or
+// functions of the interpolation args; the defaults below reproduce the 1.6.1
+// English chrome byte-for-byte.
+export const FLOWCHART_DEFAULT_LABELS = {
+  toolbarLabel: 'Flowchart tools',
+  'zoom-out': 'Zoom out',
+  'zoom-in': 'Zoom in',
+  'reset-view': 'Reset view',
+  'fit-view': 'Fit view',
+  undo: 'Undo',
+  redo: 'Redo',
+  layoutMode: 'Layout mode',
+  colorSelection: 'Color selection',
+  colorPresets: 'Color presets',
+  clearCanvas: 'Clear canvas',
+  toggleMinimap: 'Toggle minimap',
+  keyboardShortcuts: 'Keyboard shortcuts',
+  keyboardShortcutsTitle: 'Keyboard shortcuts (?)',
+  shapes: 'Shapes',
+  shapesAndTools: 'Shapes and tools',
+  inspector: 'Inspector',
+  json: 'JSON',
+  jsonTextareaLabel: 'Flowchart JSON',
+  graphOutline: 'Graph outline',
+  selectedNode: 'Selected node',
+  connectionTarget: 'Connection target',
+  connectNodes: 'Connect nodes',
+  editSelectedLabel: 'Edit selected label',
+  nodesAndConnections: 'Nodes and connections',
+  delete: 'Delete',
+  refresh: 'Refresh',
+  load: 'Load',
+  nothingSelected: 'Nothing selected',
+  selectHint: 'Select a node or edge to edit it.',
+  nodesSelected: (count) => `${count} nodes selected`,
+  multiHint: 'Drag, nudge with Alt+Arrow, copy, duplicate, or delete them together.',
+  fieldType: 'Type',
+  fieldText: 'Text',
+  fieldWidth: 'Width',
+  fieldHeight: 'Height',
+  fieldColorPreset: 'Color preset',
+  fieldFill: 'Fill',
+  fieldBorder: 'Border',
+  fieldTextColor: 'Text color',
+  fieldLayerOrder: 'Layer order',
+  fieldAlign: 'Align',
+  fieldDistribute: 'Distribute',
+  fieldRoute: 'Route',
+  fieldWeight: 'Weight',
+  fieldStyle: 'Style',
+  fieldStart: 'Start',
+  fieldEnd: 'End',
+  fieldLabel: 'Label',
+  fieldCustomColor: 'Custom color',
+  fillPlaceholder: 'Fill (e.g. #dbeafe)',
+  strokePlaceholder: 'Stroke (e.g. #2563eb)',
+  textColorPlaceholder: 'Text (e.g. #1e3a8a)',
+  customColorPlaceholder: 'Custom color (e.g. #2563eb)',
+  junctionNote: 'Junctions stay fixed-size and do not carry inline text.',
+  lock: 'Lock',
+  unlock: 'Unlock',
+  resetColor: 'Reset color',
+  shortcutsTitle: 'Keyboard shortcuts',
+  shortcutsClose: 'Close keyboard shortcuts',
+  canvasLabelPrefix: 'Diagram canvas.',
+  canvasLabelMindmap:
+    'Arrow keys select nodes; Tab adds a child, Enter adds a sibling, F2 edits a label.',
+  canvasLabelBasic: 'Arrow keys select nodes; Enter or F2 edits a label.',
+  canvasLabelSuffix: 'Press ? for all shortcuts. Graph outline provides connections.',
+};
+
 // Layout modes offered by the toolbar select: the registry (built-ins plus
 // plugin layouts), so a registered layout shows up without core changes.
 export function getLayoutOptions() {
@@ -371,12 +442,12 @@ export function applyPanelsMethods(proto) {
 
     this.toolbar = createElement('div', { className: 'vd-flowchart-toolbar' });
     this.toolbar.setAttribute('role', 'toolbar');
-    this.toolbar.setAttribute('aria-label', 'Flowchart tools');
+    this.toolbar.setAttribute('aria-label', this.t('toolbarLabel', 'Flowchart tools'));
     const toolbarLeft = createElement('div', { className: 'vd-flowchart-toolbar-group' });
     const toolbarRight = createElement('div', { className: 'vd-flowchart-toolbar-group' });
 
     TOOLBAR_ACTIONS.forEach((item) => {
-      const button = createToolbarButton(item);
+      const button = createToolbarButton({ ...item, label: this.t(item.action, item.label) });
       if (item.action === 'undo') this.undoButton = button;
       if (item.action === 'redo') this.redoButton = button;
       if (item.action === 'zoom-out') this.zoomOutButton = button;
@@ -391,9 +462,9 @@ export function applyPanelsMethods(proto) {
     this.arrangeSelect = createElement('select', {
       className: 'vd-flowchart-btn vd-flowchart-arrange',
       disabled: this.readonly,
-      title: 'Auto-arrange layout',
+      title: this.t('layoutMode', 'Auto-arrange layout'),
     });
-    this.arrangeSelect.setAttribute('aria-label', 'Layout mode');
+    this.arrangeSelect.setAttribute('aria-label', this.t('layoutMode', 'Layout mode'));
     this.arrangeSelect.setAttribute('data-flowchart-arrange', '');
     getLayoutOptions().forEach((item) => {
       const option = createElement('option', { value: item.value, text: item.label });
@@ -405,7 +476,7 @@ export function applyPanelsMethods(proto) {
     this.colorPopoverWrap = createElement('div', { className: 'vd-flowchart-color-popover-wrap' });
     this.colorButton = createToolbarButton({
       action: 'color-popover',
-      label: 'Color selection',
+      label: this.t('colorSelection', 'Color selection'),
       icon: 'palette',
       disabled: this.readonly,
     });
@@ -413,7 +484,7 @@ export function applyPanelsMethods(proto) {
     this.colorPopover = createElement('div', { className: 'vd-flowchart-color-popover' });
     this.colorPopover.hidden = true;
     this.colorPopover.setAttribute('role', 'dialog');
-    this.colorPopover.setAttribute('aria-label', 'Color presets');
+    this.colorPopover.setAttribute('aria-label', this.t('colorPresets', 'Color presets'));
     const popoverSwatches = createElement('div', { className: 'vd-flowchart-swatch-grid' });
     FLOWCHART_COLOR_PRESETS.forEach((preset) => {
       const swatch = createElement('button', {
@@ -431,7 +502,7 @@ export function applyPanelsMethods(proto) {
 
     this.clearButton = createToolbarButton({
       action: 'clear',
-      label: 'Clear canvas',
+      label: this.t('clearCanvas', 'Clear canvas'),
       icon: 'clear',
       disabled: this.readonly,
     });
@@ -443,17 +514,17 @@ export function applyPanelsMethods(proto) {
 
     this.shortcutsButton = createElement('button', {
       className: 'vd-flowchart-btn vd-flowchart-icon-btn vd-flowchart-shortcuts-btn',
-      title: 'Keyboard shortcuts (?)',
+      title: this.t('keyboardShortcutsTitle', 'Keyboard shortcuts (?)'),
       text: '?',
     });
     this.shortcutsButton.setAttribute('type', 'button');
     this.shortcutsButton.setAttribute('data-flowchart-action', 'shortcuts');
-    this.shortcutsButton.setAttribute('aria-label', 'Keyboard shortcuts');
+    this.shortcutsButton.setAttribute('aria-label', this.t('keyboardShortcuts', 'Keyboard shortcuts'));
     this.shortcutsButton.setAttribute('aria-expanded', 'false');
 
     this.minimapButton = createToolbarButton({
       action: 'minimap',
-      label: 'Toggle minimap',
+      label: this.t('toggleMinimap', 'Toggle minimap'),
       icon: 'minimap',
     });
     this.minimapButton.setAttribute('aria-pressed', this.minimapEnabled ? 'true' : 'false');
@@ -473,13 +544,16 @@ export function applyPanelsMethods(proto) {
       className: 'vd-flowchart-panel vd-flowchart-panel--palette',
     });
     this.palettePanel.appendChild(
-      createElement('h4', { className: 'vd-flowchart-panel-title', text: 'Shapes' }),
+      createElement('h4', {
+        className: 'vd-flowchart-panel-title',
+        text: this.t('shapes', 'Shapes'),
+      }),
     );
     this.paletteGrid = createElement('div', {
       className: 'vd-flowchart-palette',
       role: 'toolbar',
     });
-    this.paletteGrid.setAttribute('aria-label', 'Shapes and tools');
+    this.paletteGrid.setAttribute('aria-label', this.t('shapesAndTools', 'Shapes and tools'));
     getPaletteItems().forEach((item) => {
       const button = createElement('button', {
         className: 'vd-flowchart-palette-btn',
@@ -511,6 +585,11 @@ export function applyPanelsMethods(proto) {
       role: 'img',
       'aria-label': 'Vanduo Flowchart editor',
     });
+    // `theme` prop: 'light' | 'dark' set data-theme on the shell; 'auto'/unset
+    // keeps the 1.6.1 cascade (ancestor data-theme, else prefers-color-scheme).
+    if (this.theme && this.theme !== 'auto') {
+      this.root.setAttribute('data-theme', this.theme);
+    }
 
     const defs = svgEl('defs');
     this.markerDefs = svgEl('g');
@@ -562,7 +641,10 @@ export function applyPanelsMethods(proto) {
     this.shortcutsHelp = createElement('div', { className: 'vd-flowchart-shortcuts' });
     this.shortcutsHelp.id = nextId('flowchart-shortcuts');
     this.shortcutsHelp.setAttribute('role', 'dialog');
-    this.shortcutsHelp.setAttribute('aria-label', 'Keyboard shortcuts');
+    this.shortcutsHelp.setAttribute(
+      'aria-label',
+      this.t('keyboardShortcuts', 'Keyboard shortcuts'),
+    );
     this.shortcutsHelp.hidden = true;
     this.shortcutsHelp.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.shortcutsHelp.addEventListener('wheel', (event) => event.stopPropagation());
@@ -591,13 +673,16 @@ export function applyPanelsMethods(proto) {
       className: 'vd-flowchart-panel vd-flowchart-panel--inspector',
     });
     this.inspectorPanel.appendChild(
-      createElement('h4', { className: 'vd-flowchart-panel-title', text: 'Inspector' }),
+      createElement('h4', {
+        className: 'vd-flowchart-panel-title',
+        text: this.t('inspector', 'Inspector'),
+      }),
     );
     this.selectionMeta = createElement('div', { className: 'vd-flowchart-selection-meta' });
     this.selectionFields = createElement('div', { className: 'vd-flowchart-fields' });
     this.deleteButton = createElement('button', {
       className: 'vd-flowchart-btn vd-flowchart-delete',
-      text: 'Delete',
+      text: this.t('delete', 'Delete'),
       disabled: true,
     });
     this.deleteButton.setAttribute('type', 'button');
@@ -606,20 +691,23 @@ export function applyPanelsMethods(proto) {
     this.inspectorPanel.appendChild(this.deleteButton);
 
     this.inspectorPanel.appendChild(
-      createElement('h4', { className: 'vd-flowchart-panel-title', text: 'JSON' }),
+      createElement('h4', {
+        className: 'vd-flowchart-panel-title',
+        text: this.t('json', 'JSON'),
+      }),
     );
     this.jsonPanel = createElement('div', { className: 'vd-flowchart-json' });
     this.jsonTextarea = createElement('textarea', { rows: 18 });
     this.jsonActions = createElement('div', { className: 'vd-flowchart-json-actions' });
     this.refreshJsonButton = createElement('button', {
       className: 'vd-flowchart-json-btn',
-      text: 'Refresh',
+      text: this.t('refresh', 'Refresh'),
     });
     this.refreshJsonButton.setAttribute('type', 'button');
     this.refreshJsonButton.setAttribute('data-json-action', 'refresh');
     this.loadJsonButton = createElement('button', {
       className: 'vd-flowchart-json-btn',
-      text: 'Load',
+      text: this.t('load', 'Load'),
       disabled: this.readonly,
     });
     this.loadJsonButton.setAttribute('type', 'button');
@@ -645,7 +733,9 @@ export function applyPanelsMethods(proto) {
 
   proto.buildGraphOutline = function buildGraphOutline() {
     this.graphOutline = createElement('details', { className: 'vd-flowchart-outline' });
-    this.graphOutline.appendChild(createElement('summary', { text: 'Graph outline' }));
+    this.graphOutline.appendChild(
+      createElement('summary', { text: this.t('graphOutline', 'Graph outline') }),
+    );
     this.graphOutline.addEventListener('toggle', () => {
       if (this.graphOutline.open) this.renderGraphOutline();
     });
@@ -654,15 +744,15 @@ export function applyPanelsMethods(proto) {
     this.canvasEl.appendChild(this.graphStatus);
     this.graphControls = createElement('div', { className: 'vd-flowchart-outline-controls' });
     this.graphNodeSelect = createElement('select');
-    this.graphNodeSelect.setAttribute('aria-label', 'Selected node');
+    this.graphNodeSelect.setAttribute('aria-label', this.t('selectedNode', 'Selected node'));
     this.graphNodeSelect.addEventListener('change', () =>
       this.selectNode(this.graphNodeSelect.value),
     );
     this.graphTargetSelect = createElement('select');
-    this.graphTargetSelect.setAttribute('aria-label', 'Connection target');
+    this.graphTargetSelect.setAttribute('aria-label', this.t('connectionTarget', 'Connection target'));
     this.graphTargetSelect.addEventListener('change', () => this.renderGraphOutline());
     this.graphConnectButton = createElement('button', {
-      text: 'Connect nodes',
+      text: this.t('connectNodes', 'Connect nodes'),
       type: 'button',
       className: 'vd-flowchart-btn',
     });
@@ -677,7 +767,7 @@ export function applyPanelsMethods(proto) {
       });
     });
     this.graphEditButton = createElement('button', {
-      text: 'Edit selected label',
+      text: this.t('editSelectedLabel', 'Edit selected label'),
       type: 'button',
       className: 'vd-flowchart-btn',
     });
@@ -685,29 +775,32 @@ export function applyPanelsMethods(proto) {
       this.startTextEdit(this.graphNodeSelect.value),
     );
     this.graphControls.append(
-      createField('Selected node', this.graphNodeSelect),
-      createField('Connection target', this.graphTargetSelect),
+      createField(this.t('selectedNode', 'Selected node'), this.graphNodeSelect),
+      createField(this.t('connectionTarget', 'Connection target'), this.graphTargetSelect),
       this.graphConnectButton,
       this.graphEditButton,
     );
     this.graphOutline.appendChild(this.graphControls);
     this.graphList = createElement('ul');
-    this.graphList.setAttribute('aria-label', 'Nodes and connections');
+    this.graphList.setAttribute('aria-label', this.t('nodesAndConnections', 'Nodes and connections'));
     this.graphOutline.appendChild(this.graphList);
     this.root.appendChild(this.graphOutline);
     this.canvasEl.setAttribute('role', 'group');
     this.syncCanvasLabel();
-    this.jsonTextarea.setAttribute('aria-label', 'Flowchart JSON');
+    this.jsonTextarea.setAttribute('aria-label', this.t('jsonTextareaLabel', 'Flowchart JSON'));
   };
 
   proto.syncCanvasLabel = function syncCanvasLabel() {
     const keys =
       this.readonly || this.keyboardShortcuts === 'basic'
-        ? 'Arrow keys select nodes; Enter or F2 edits a label.'
-        : 'Arrow keys select nodes; Tab adds a child, Enter adds a sibling, F2 edits a label.';
+        ? this.t('canvasLabelBasic', 'Arrow keys select nodes; Enter or F2 edits a label.')
+        : this.t(
+            'canvasLabelMindmap',
+            'Arrow keys select nodes; Tab adds a child, Enter adds a sibling, F2 edits a label.',
+          );
     this.canvasEl.setAttribute(
       'aria-label',
-      `Diagram canvas. ${keys} Press ? for all shortcuts. Graph outline provides connections.`,
+      `${this.t('canvasLabelPrefix', 'Diagram canvas.')} ${keys} ${this.t('canvasLabelSuffix', 'Press ? for all shortcuts. Graph outline provides connections.')}`,
     );
   };
 
@@ -783,11 +876,15 @@ export function applyPanelsMethods(proto) {
 
   proto.syncArrangeSelect = function syncArrangeSelect() {
     if (!this.arrangeSelect) return;
-    const mode = getLayoutOptions().some((item) => item.value === this.layoutMode)
-      ? this.layoutMode
-      : 'tree';
+    // 'lane' is a valid programmatic layout mode but stays out of the select.
+    const mode =
+      getLayoutOptions().some((item) => item.value === this.layoutMode) || this.layoutMode === 'lane'
+        ? this.layoutMode
+        : 'tree';
     this.layoutMode = mode;
-    this.arrangeSelect.value = mode;
+    if (getLayoutOptions().some((item) => item.value === mode)) {
+      this.arrangeSelect.value = mode;
+    }
   };
 
   proto.setActiveTool = function setActiveTool(tool) {
@@ -975,14 +1072,17 @@ export function applyPanelsMethods(proto) {
     clearChildren(this.shortcutsHelp);
     const header = createElement('div', { className: 'vd-flowchart-shortcuts-header' });
     header.appendChild(
-      createElement('h4', { className: 'vd-flowchart-panel-title', text: 'Keyboard shortcuts' }),
+      createElement('h4', {
+        className: 'vd-flowchart-panel-title',
+        text: this.t('shortcutsTitle', 'Keyboard shortcuts'),
+      }),
     );
     const close = createElement('button', {
       className: 'vd-flowchart-btn vd-flowchart-icon-btn',
       text: '×',
     });
     close.setAttribute('type', 'button');
-    close.setAttribute('aria-label', 'Close keyboard shortcuts');
+    close.setAttribute('aria-label', this.t('shortcutsClose', 'Close keyboard shortcuts'));
     close.addEventListener('click', () => this.toggleShortcutsHelp(false));
     header.appendChild(close);
     this.shortcutsHelp.appendChild(header);
@@ -1291,7 +1391,7 @@ export function applyPanelsMethods(proto) {
       btn.setAttribute('data-align-action', item.action);
       alignGrid.appendChild(btn);
     });
-    wrap.appendChild(createField('Align', alignGrid));
+    wrap.appendChild(createField(this.t('fieldAlign', 'Align'), alignGrid));
 
     const distributeGrid = createElement('div', { className: 'vd-flowchart-action-grid' });
     [
@@ -1308,7 +1408,7 @@ export function applyPanelsMethods(proto) {
       btn.setAttribute('data-distribute-action', item.action);
       distributeGrid.appendChild(btn);
     });
-    wrap.appendChild(createField('Distribute', distributeGrid));
+    wrap.appendChild(createField(this.t('fieldDistribute', 'Distribute'), distributeGrid));
     return wrap;
   };
 
@@ -1321,7 +1421,7 @@ export function applyPanelsMethods(proto) {
     if (showLock) {
       const lockBtn = createElement('button', {
         className: `vd-flowchart-btn vd-flowchart-action-btn${locked ? ' is-active' : ''}`,
-        text: locked ? 'Unlock' : 'Lock',
+        text: locked ? this.t('unlock', 'Unlock') : this.t('lock', 'Lock'),
         title: 'Toggle node lock (Cmd/Ctrl+L)',
         disabled,
       });
@@ -1332,7 +1432,7 @@ export function applyPanelsMethods(proto) {
     }
     const resetBtn = createElement('button', {
       className: 'vd-flowchart-btn vd-flowchart-action-btn',
-      text: 'Reset color',
+      text: this.t('resetColor', 'Reset color'),
       title: 'Reset to theme default color',
       disabled,
     });
@@ -1347,11 +1447,11 @@ export function applyPanelsMethods(proto) {
     this.deleteButton.disabled = this.readonly || !this.selection;
 
     if (!this.selection) {
-      this.selectionMeta.textContent = 'Nothing selected';
+      this.selectionMeta.textContent = this.t('nothingSelected', 'Nothing selected');
       this.selectionFields.appendChild(
         createElement('p', {
           className: 'vd-flowchart-selection-empty',
-          text: 'Select a node or edge to edit it.',
+          text: this.t('selectHint', 'Select a node or edge to edit it.'),
         }),
       );
       return;
@@ -1368,21 +1468,31 @@ export function applyPanelsMethods(proto) {
           ? selectedNodes[0].color || 'default'
           : '';
 
-      this.selectionMeta.textContent = `${this.selectedNodeIds.size} nodes selected`;
+      this.selectionMeta.textContent = this.t(
+        'nodesSelected',
+        this.selectedNodeIds.size,
+        `${this.selectedNodeIds.size} nodes selected`,
+      );
       this.selectionFields.appendChild(
         createElement('p', {
           className: 'vd-flowchart-selection-empty',
-          text: 'Drag, nudge with Alt+Arrow, copy, duplicate, or delete them together.',
+          text: this.t('multiHint', 'Drag, nudge with Alt+Arrow, copy, duplicate, or delete them together.'),
         }),
       );
       this.selectionFields.appendChild(
-        createField('Color preset', this.buildInspectorColorSwatches(sharedColor, this.readonly)),
+        createField(
+          this.t('fieldColorPreset', 'Color preset'),
+          this.buildInspectorColorSwatches(sharedColor, this.readonly),
+        ),
       );
       this.selectionFields.appendChild(
         this.buildInspectorAlignRow(selectedNodes.length, this.readonly),
       );
       this.selectionFields.appendChild(
-        createField('Layer order', this.buildInspectorArrangeRow(this.readonly)),
+        createField(
+          this.t('fieldLayerOrder', 'Layer order'),
+          this.buildInspectorArrangeRow(this.readonly),
+        ),
       );
       this.selectionFields.appendChild(
         this.buildInspectorUtilityRow({
@@ -1442,28 +1552,28 @@ export function applyPanelsMethods(proto) {
       heightInput.setAttribute('min', String(this.minNodeSize));
       heightInput.setAttribute('max', String(this.maxNodeSize));
 
-      this.selectionFields.appendChild(createField('Type', typeSelect));
+      this.selectionFields.appendChild(createField(this.t('fieldType', 'Type'), typeSelect));
       if (isNodeTextEditable(node)) {
-        this.selectionFields.appendChild(createField('Text', textArea));
+        this.selectionFields.appendChild(createField(this.t('fieldText', 'Text'), textArea));
       }
 
       if (isNodeResizable(node)) {
         const sizeGrid = createElement('div', { className: 'vd-flowchart-field-grid' });
-        sizeGrid.appendChild(createField('Width', widthInput));
-        sizeGrid.appendChild(createField('Height', heightInput));
+        sizeGrid.appendChild(createField(this.t('fieldWidth', 'Width'), widthInput));
+        sizeGrid.appendChild(createField(this.t('fieldHeight', 'Height'), heightInput));
         this.selectionFields.appendChild(sizeGrid);
       } else {
         this.selectionFields.appendChild(
           createElement('p', {
             className: 'vd-flowchart-selection-empty',
-            text: 'Junctions stay fixed-size and do not carry inline text.',
+            text: this.t('junctionNote', 'Junctions stay fixed-size and do not carry inline text.'),
           }),
         );
       }
 
       this.selectionFields.appendChild(
         createField(
-          'Color preset',
+          this.t('fieldColorPreset', 'Color preset'),
           this.buildInspectorColorSwatches(node.color || 'default', this.readonly || isLocked),
         ),
       );
@@ -1475,7 +1585,7 @@ export function applyPanelsMethods(proto) {
         disabled: this.readonly || isLocked,
       });
       fillInput.setAttribute('data-field', 'node-fill');
-      fillInput.setAttribute('placeholder', 'Fill (e.g. #dbeafe)');
+      fillInput.setAttribute('placeholder', this.t('fillPlaceholder', 'Fill (e.g. #dbeafe)'));
 
       const strokeInput = createElement('input', {
         value: node.stroke || '',
@@ -1483,7 +1593,7 @@ export function applyPanelsMethods(proto) {
         disabled: this.readonly || isLocked,
       });
       strokeInput.setAttribute('data-field', 'node-stroke');
-      strokeInput.setAttribute('placeholder', 'Stroke (e.g. #2563eb)');
+      strokeInput.setAttribute('placeholder', this.t('strokePlaceholder', 'Stroke (e.g. #2563eb)'));
 
       const textColorInput = createElement('input', {
         value: node.textColor || '',
@@ -1491,15 +1601,23 @@ export function applyPanelsMethods(proto) {
         disabled: this.readonly || isLocked,
       });
       textColorInput.setAttribute('data-field', 'node-text-color');
-      textColorInput.setAttribute('placeholder', 'Text (e.g. #1e3a8a)');
+      textColorInput.setAttribute(
+        'placeholder',
+        this.t('textColorPlaceholder', 'Text (e.g. #1e3a8a)'),
+      );
 
-      customColorsGrid.appendChild(createField('Fill', fillInput));
-      customColorsGrid.appendChild(createField('Border', strokeInput));
+      customColorsGrid.appendChild(createField(this.t('fieldFill', 'Fill'), fillInput));
+      customColorsGrid.appendChild(createField(this.t('fieldBorder', 'Border'), strokeInput));
       this.selectionFields.appendChild(customColorsGrid);
-      this.selectionFields.appendChild(createField('Text color', textColorInput));
+      this.selectionFields.appendChild(
+        createField(this.t('fieldTextColor', 'Text color'), textColorInput),
+      );
 
       this.selectionFields.appendChild(
-        createField('Layer order', this.buildInspectorArrangeRow(this.readonly)),
+        createField(
+          this.t('fieldLayerOrder', 'Layer order'),
+          this.buildInspectorArrangeRow(this.readonly),
+        ),
       );
       this.selectionFields.appendChild(
         this.buildInspectorUtilityRow({
@@ -1580,19 +1698,19 @@ export function applyPanelsMethods(proto) {
     labelInput.setAttribute('data-field', 'edge-label');
 
     const markerGrid = createElement('div', { className: 'vd-flowchart-field-grid' });
-    markerGrid.appendChild(createField('Route', routeSelect));
-    markerGrid.appendChild(createField('Weight', widthSelect));
-    markerGrid.appendChild(createField('Style', strokeStyleSelect));
-    markerGrid.appendChild(createField('Start', startSelect));
-    markerGrid.appendChild(createField('End', endSelect));
+    markerGrid.appendChild(createField(this.t('fieldRoute', 'Route'), routeSelect));
+    markerGrid.appendChild(createField(this.t('fieldWeight', 'Weight'), widthSelect));
+    markerGrid.appendChild(createField(this.t('fieldStyle', 'Style'), strokeStyleSelect));
+    markerGrid.appendChild(createField(this.t('fieldStart', 'Start'), startSelect));
+    markerGrid.appendChild(createField(this.t('fieldEnd', 'End'), endSelect));
     this.selectionFields.appendChild(markerGrid);
-    this.selectionFields.appendChild(createField('Label', labelInput));
+    this.selectionFields.appendChild(createField(this.t('fieldLabel', 'Label'), labelInput));
 
     const activeEdgePreset =
       edge.color && FLOWCHART_COLOR_PRESET_SET.has(edge.color) ? edge.color : 'default';
     this.selectionFields.appendChild(
       createField(
-        'Color preset',
+        this.t('fieldColorPreset', 'Color preset'),
         this.buildInspectorColorSwatches(activeEdgePreset, this.readonly),
       ),
     );
@@ -1603,11 +1721,19 @@ export function applyPanelsMethods(proto) {
       disabled: this.readonly,
     });
     edgeColorInput.setAttribute('data-field', 'edge-color');
-    edgeColorInput.setAttribute('placeholder', 'Custom color (e.g. #2563eb)');
-    this.selectionFields.appendChild(createField('Custom color', edgeColorInput));
+    edgeColorInput.setAttribute(
+      'placeholder',
+      this.t('customColorPlaceholder', 'Custom color (e.g. #2563eb)'),
+    );
+    this.selectionFields.appendChild(
+      createField(this.t('fieldCustomColor', 'Custom color'), edgeColorInput),
+    );
 
     this.selectionFields.appendChild(
-      createField('Layer order', this.buildInspectorArrangeRow(this.readonly)),
+      createField(
+        this.t('fieldLayerOrder', 'Layer order'),
+        this.buildInspectorArrangeRow(this.readonly),
+      ),
     );
     this.selectionFields.appendChild(
       this.buildInspectorUtilityRow({ showLock: false, disabled: this.readonly }),

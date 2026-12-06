@@ -11,7 +11,11 @@ import {
   edgeVisualScale,
   emitBeforeChange,
   formatNumber,
+  getAncestorIds,
+  buildPortIdsByNode,
   getEdgeRouteDef,
+  getNodePortIds,
+  getPortEntry,
   isPlainObject,
   nextId,
   nodeVisualScale,
@@ -22,6 +26,8 @@ import {
   normalizeEdgeStrokeStyle,
   normalizeEdgeStrokeWidth,
   normalizeEndpoint,
+  normalizeNode as normalizeNodeLocal,
+  normalizePointsList,
   registerEdgeRoute,
   resolveEdgeColorValue,
   sanitizeId,
@@ -49,6 +55,8 @@ export const FLOWCHART_EDGE_ROUTE_LABELS = {
   curve: 'Curve',
   straight: 'Straight',
   orthogonal: 'Stepped orthogonal',
+  step: 'Step',
+  bus: 'Bus',
 };
 
 // Built-in routes register through the same public API as plugin routes. The
@@ -76,6 +84,24 @@ registerEdgeRoute(
       ctx?.metrics,
     ),
   { builtin: true, label: FLOWCHART_EDGE_ROUTE_LABELS.orthogonal },
+);
+registerEdgeRoute(
+  'step',
+  (from, to, ctx) =>
+    buildStepPoints(
+      from.point,
+      to.point,
+      from.port,
+      to.port,
+      (ctx?.metrics) || routeMetrics(1),
+    ),
+  { builtin: true, label: FLOWCHART_EDGE_ROUTE_LABELS.step },
+);
+registerEdgeRoute(
+  'bus',
+  (from, to, ctx) =>
+    buildBusPoints(from.point, to.point, from.port, to.port, (ctx?.metrics) || routeMetrics(1)),
+  { builtin: true, label: FLOWCHART_EDGE_ROUTE_LABELS.bus },
 );
 
 export function offsetPoint(point, normal, distance) {
@@ -420,6 +446,415 @@ export function buildOrthogonalPath(
   };
 }
 
+// --- Obstacle-aware routing (pads ALL node rects) ----------------------------
+// Orthogonal edges avoid every other node rect, not just the endpoints'.
+// Obstacles are the visible nodes padded by the route clearance; the endpoint
+// nodes are included unpadded so the stub segments (which only touch the
+// boundary) stay clear while the middle of the path can never cut through them.
+// Ancestors of the endpoints (containers the edge lives inside) are excluded.
+export function collectRouteObstacles(ctx, fromNode, toNode, clearance) {
+  const doc = ctx?.documentData;
+  if (!doc || !Array.isArray(doc.nodes)) return null;
+  const visible =
+    typeof ctx.getVisibleNodes === 'function' ? ctx.getVisibleNodes() : doc.nodes;
+  const ancestors = new Set([
+    ...getAncestorIds(doc.nodes, fromNode?.id),
+    ...getAncestorIds(doc.nodes, toNode?.id),
+  ]);
+  const obstacles = [];
+  visible.forEach((node) => {
+    if (!node) return;
+    if (node.id === fromNode?.id || node.id === toNode?.id) {
+      obstacles.push(getNodeRectBounds(node, 0));
+      return;
+    }
+    if (ancestors.has(node.id)) return;
+    obstacles.push(getNodeRectBounds(node, clearance));
+  });
+  return obstacles;
+}
+
+export function pathIntersectsObstacles(points, obstacles) {
+  if (!obstacles || !obstacles.length) return false;
+  for (let index = 1; index < points.length; index += 1) {
+    const a = points[index - 1];
+    const b = points[index];
+    for (const rect of obstacles) {
+      if (segmentIntersectsRect(a, b, rect)) return true;
+    }
+  }
+  return false;
+}
+
+export function segmentsIntersect(a, b, c, d) {
+  const cross = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    const t = d1 / (d1 - d2);
+    return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+  }
+  return null;
+}
+
+export function firstSegmentIntersection(pointsA, pointsB) {
+  for (let i = 1; i < pointsA.length; i += 1) {
+    for (let j = 1; j < pointsB.length; j += 1) {
+      const hit = segmentsIntersect(pointsA[i - 1], pointsA[i], pointsB[j - 1], pointsB[j]);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+// A*-lite channel routing between two stub points over the channel grid formed
+// by obstacle edges; segments that cross an obstacle are not traversable.
+// Returns the point list [start, ..., goal] or null when no path exists.
+export function routeAroundObstacles(start, goal, obstacles) {
+  if (!obstacles || !obstacles.length) return null;
+  const xs = new Set([start.x, goal.x, (start.x + goal.x) / 2]);
+  const ys = new Set([start.y, goal.y, (start.y + goal.y) / 2]);
+  obstacles.forEach((rect) => {
+    xs.add(rect.left);
+    xs.add(rect.right);
+    xs.add((rect.left + rect.right) / 2);
+    ys.add(rect.top);
+    ys.add(rect.bottom);
+    ys.add((rect.top + rect.bottom) / 2);
+  });
+  const xsArr = [...xs].sort((a, b) => a - b);
+  const ysArr = [...ys].sort((a, b) => a - b);
+  if (xsArr.length > 64 || ysArr.length > 64) return null;
+  const xIndex = new Map(xsArr.map((value, index) => [value, index]));
+  const yIndex = new Map(ysArr.map((value, index) => [value, index]));
+  const blocked = (a, b) => obstacles.some((rect) => segmentIntersectsRect(a, b, rect));
+
+  const startKey = `${xIndex.get(start.x)},${yIndex.get(start.y)}`;
+  const goalKey = `${xIndex.get(goal.x)},${yIndex.get(goal.y)}`;
+  const pointAt = (key) => {
+    const [xi, yi] = key.split(',').map(Number);
+    return { x: xsArr[xi], y: ysArr[yi] };
+  };
+  const neighbors = (key) => {
+    const [xi, yi] = key.split(',').map(Number);
+    const here = pointAt(key);
+    const out = [];
+    const tryPush = (nx, ny) => {
+      if (nx < 0 || ny < 0 || nx >= xsArr.length || ny >= ysArr.length) return;
+      const there = { x: xsArr[nx], y: ysArr[ny] };
+      if (!blocked(here, there)) out.push(`${nx},${ny}`);
+    };
+    tryPush(xi + 1, yi);
+    tryPush(xi - 1, yi);
+    tryPush(xi, yi + 1);
+    tryPush(xi, yi - 1);
+    return out;
+  };
+
+  const gScore = new Map([[startKey, 0]]);
+  const cameFrom = new Map();
+  const open = new Set([startKey]);
+  const h = (key) => {
+    const p = pointAt(key);
+    return Math.abs(p.x - goal.x) + Math.abs(p.y - goal.y);
+  };
+  let guard = xsArr.length * ysArr.length * 8 + 16;
+  while (open.size && guard > 0) {
+    guard -= 1;
+    let current = null;
+    let best = Infinity;
+    for (const key of open) {
+      const f = (gScore.get(key) ?? Infinity) + h(key);
+      if (f < best) {
+        best = f;
+        current = key;
+      }
+    }
+    if (current === goalKey) break;
+    open.delete(current);
+    const currentG = gScore.get(current) ?? Infinity;
+    for (const next of neighbors(current)) {
+      const tentative = currentG + Math.hypot(pointAt(next).x - pointAt(current).x, pointAt(next).y - pointAt(current).y);
+      if (tentative < (gScore.get(next) ?? Infinity)) {
+        gScore.set(next, tentative);
+        cameFrom.set(next, current);
+        open.add(next);
+      }
+    }
+  }
+  if (!cameFrom.has(goalKey) && startKey !== goalKey) return null;
+  const keys = [goalKey];
+  while (keys[keys.length - 1] !== startKey) {
+    keys.push(cameFrom.get(keys[keys.length - 1]));
+  }
+  keys.reverse();
+  return keys.map(pointAt);
+}
+
+// Remove consecutive duplicates and collinear middle points.
+export function simplifyPoints(points) {
+  const out = [];
+  points.forEach((point) => addDistinctPoint(out, point));
+  const result = [];
+  for (let index = 0; index < out.length; index += 1) {
+    const prev = result[result.length - 1];
+    const next = out[index + 1];
+    if (prev && next) {
+      const collinear =
+        (next.x - prev.x) * (out[index].y - prev.y) - (next.y - prev.y) * (out[index].x - prev.x);
+      if (Math.abs(collinear) < 1e-9) continue;
+    }
+    result.push(out[index]);
+  }
+  return result;
+}
+
+// --- step / bus routes --------------------------------------------------------
+export function buildStepMiddle(a, b, horizontalFirst) {
+  if (horizontalFirst) {
+    const midX = (a.x + b.x) / 2;
+    return [
+      { x: formatNumber(midX), y: a.y },
+      { x: formatNumber(midX), y: b.y },
+    ];
+  }
+  const midY = (a.y + b.y) / 2;
+  return [
+    { x: a.x, y: formatNumber(midY) },
+    { x: b.x, y: formatNumber(midY) },
+  ];
+}
+
+export function buildBusMiddle(a, b) {
+  const busY = formatNumber((a.y + b.y) / 2);
+  return [
+    { x: a.x, y: busY },
+    { x: b.x, y: busY },
+  ];
+}
+
+export function buildStepPoints(fromPoint, toPoint, fromPort = 'right', toPort = 'left', metrics = routeMetrics(1)) {
+  const fromStub = offsetPoint(fromPoint, getPortNormal(fromPort), metrics.stub);
+  const toStub = offsetPoint(toPoint, getPortNormal(toPort), metrics.stub);
+  const points = [fromPoint, fromStub, ...buildStepMiddle(fromStub, toStub, isHorizontalPort(fromPort)), toStub, toPoint];
+  return simplifyPoints(points);
+}
+
+export function buildBusPoints(fromPoint, toPoint, fromPort = 'right', toPort = 'left', metrics = routeMetrics(1)) {
+  const fromStub = offsetPoint(fromPoint, getPortNormal(fromPort), metrics.stub);
+  const toStub = offsetPoint(toPoint, getPortNormal(toPort), metrics.stub);
+  const points = [fromPoint, fromStub, ...buildBusMiddle(fromStub, toStub), toStub, toPoint];
+  return simplifyPoints(points);
+}
+
+// --- waypoints (edge.points) ---------------------------------------------------
+// Catmull-Rom-ish smoothing through the waypoints for the curve route.
+export function catmullRomPath(points) {
+  if (points.length < 3) return buildPathFromPoints(points);
+  const p = (index) => points[Math.max(0, Math.min(points.length - 1, index))];
+  let d = `M ${formatNumber(points[0].x)} ${formatNumber(points[0].y)}`;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const p0 = p(index - 1);
+    const p1 = p(index);
+    const p2 = p(index + 1);
+    const p3 = p(index + 2);
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    d += ` C ${formatNumber(c1.x)} ${formatNumber(c1.y)} ${formatNumber(c2.x)} ${formatNumber(c2.y)} ${formatNumber(p2.x)} ${formatNumber(p2.y)}`;
+  }
+  return d;
+}
+
+// One orthogonal connector between a and b that avoids the obstacles when
+// possible: try both L corners, then the direct segment as a last resort.
+export function orthogonalConnectorPoints(a, b, obstacles) {
+  if (a.x === b.x || a.y === b.y) return [a, b];
+  const corners = [
+    { x: b.x, y: a.y },
+    { x: a.x, y: b.y },
+  ];
+  for (const corner of corners) {
+    const candidate = [a, corner, b];
+    if (!pathIntersectsObstacles(candidate, obstacles)) return candidate;
+  }
+  return [a, b];
+}
+
+function waypointConnector(a, b, route, obstacles, horizontalFirst) {
+  if (route === 'step') {
+    return [a, ...buildStepMiddle(a, b, horizontalFirst), b];
+  }
+  if (route === 'bus') {
+    return [a, ...buildBusMiddle(a, b), b];
+  }
+  return orthogonalConnectorPoints(a, b, obstacles);
+}
+
+// Route through explicit waypoints: every route style passes through the
+// points; orthogonal connectors avoid obstacles per segment.
+export function buildWaypointRoute(route, fromPoint, toPoint, fromPort, toPort, waypoints, metrics = routeMetrics(1), obstacles = null) {
+  if (route === 'straight') {
+    const points = simplifyPoints([fromPoint, ...waypoints, toPoint]);
+    const label = getPolylineLabelPoint(points);
+    return { d: buildPathFromPoints(points), labelX: label.x, labelY: label.y };
+  }
+  if (route === 'curve') {
+    const points = [fromPoint, ...waypoints, toPoint];
+    const label = getPolylineLabelPoint(points);
+    return { d: catmullRomPath(points), labelX: label.x, labelY: label.y };
+  }
+  const fromStub = offsetPoint(fromPoint, getPortNormal(fromPort), metrics.stub);
+  const toStub = offsetPoint(toPoint, getPortNormal(toPort), metrics.stub);
+  const horizontalFirst = isHorizontalPort(fromPort);
+  const chain = [fromStub, ...waypoints, toStub];
+  const points = [fromPoint];
+  for (let index = 0; index < chain.length - 1; index += 1) {
+    const segment = waypointConnector(chain[index], chain[index + 1], route, obstacles, horizontalFirst);
+    segment.slice(1).forEach((point) => addDistinctPoint(points, point));
+  }
+  addDistinctPoint(points, toPoint);
+  // Waypoints are user-authored: keep them verbatim (no collinear simplification)
+  // so every route style literally passes through edge.points.
+  const simplified = waypoints.length ? points : simplifyPoints(points);
+  const label = getPolylineLabelPoint(simplified);
+  return { d: buildRoundedPath(simplified, metrics.corner), labelX: label.x, labelY: label.y };
+}
+
+// Polyline approximation of an edge's rendered path (auto-junction tests
+// segment crossings; curves are sampled along the bezier).
+export function edgePolylinePoints(edge, fromNode, toNode, ctx = null) {
+  const fromPort = edge?.from?.port || 'right';
+  const toPort = edge?.to?.port || 'left';
+  const fromPoint = fromNode ? getPortPosition(fromNode, fromPort) : edge?.fromPoint;
+  const toPoint = toNode ? getPortPosition(toNode, toPort) : edge?.toPoint;
+  if (!fromPoint || !toPoint) return [];
+  const route = normalizeEdgeRoute(edge?.route);
+  const metrics = routeMetrics(edgeVisualScale(fromNode, toNode));
+  const waypoints = normalizePointsList(edge?.points);
+  if (route === 'curve') {
+    if (waypoints) {
+      const points = [fromPoint, ...waypoints, toPoint];
+      const sampled = [];
+      const p = (index) => points[Math.max(0, Math.min(points.length - 1, index))];
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const p0 = p(index - 1);
+        const p1 = p(index);
+        const p2 = p(index + 1);
+        const p3 = p(index + 2);
+        const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+        const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+        for (let step = 0; step <= 8; step += 1) {
+          const t = step / 8;
+          const mt = 1 - t;
+          sampled.push({
+            x: mt * mt * mt * p1.x + 3 * mt * mt * t * c1.x + 3 * mt * t * t * c2.x + t * t * t * p2.x,
+            y: mt * mt * mt * p1.y + 3 * mt * mt * t * c1.y + 3 * mt * t * t * c2.y + t * t * t * p2.y,
+          });
+        }
+      }
+      return sampled;
+    }
+    const cA = curveControlPoint(fromPoint, fromPort, toPoint, EDGE_CURVATURE, metrics);
+    const cB = curveControlPoint(toPoint, toPort, fromPoint, EDGE_CURVATURE, metrics);
+    const sampled = [];
+    for (let step = 0; step <= 24; step += 1) {
+      const t = step / 24;
+      const mt = 1 - t;
+      sampled.push({
+        x: mt ** 3 * fromPoint.x + 3 * mt * mt * t * cA.x + 3 * mt * t * t * cB.x + t ** 3 * toPoint.x,
+        y: mt ** 3 * fromPoint.y + 3 * mt * mt * t * cA.y + 3 * mt * t * t * cB.y + t ** 3 * toPoint.y,
+      });
+    }
+    return sampled;
+  }
+  const fromStub = offsetPoint(fromPoint, getPortNormal(fromPort), metrics.stub);
+  const toStub = offsetPoint(toPoint, getPortNormal(toPort), metrics.stub);
+  let middle;
+  if (waypoints) {
+    middle = waypoints;
+  } else if (route === 'orthogonal') {
+    const fromRect = fromNode ? getNodeRectBounds(fromNode, metrics.clearance) : null;
+    const toRect = toNode ? getNodeRectBounds(toNode, metrics.clearance) : null;
+    middle = getOrthogonalPoints(fromPoint, toPoint, fromPort, toPort, fromRect, toRect, metrics).slice(1, -1);
+  } else if (route === 'step') {
+    middle = buildStepMiddle(fromStub, toStub, isHorizontalPort(fromPort));
+  } else if (route === 'bus') {
+    middle = buildBusMiddle(fromStub, toStub);
+  } else {
+    middle = [];
+  }
+  return simplifyPoints([fromPoint, fromStub, ...middle, toStub, toPoint]);
+}
+
+// Optional auto-junction: when `autoJunction` is on and a new/updated edge
+// crosses another edge, insert a junction node at the crossing and split the
+// edge into two segments through it. Mutates silently; the caller's single
+// emitChange covers the whole step.
+export function autoJunctionForEdge(editor, edge) {
+  const fromNode = editor.findNode(edge.from.nodeId);
+  const toNode = editor.findNode(edge.to.nodeId);
+  if (!fromNode || !toNode) return null;
+  const hidden = editor.getHiddenNodeIds();
+  const pts = edgePolylinePoints(edge, fromNode, toNode, editor);
+  if (pts.length < 2) return null;
+  const others = editor.documentData.edges.filter(
+    (other) =>
+      other.id !== edge.id &&
+      !hidden.has(other.from.nodeId) &&
+      !hidden.has(other.to.nodeId),
+  );
+  for (const other of others) {
+    const on = editor.findNode(other.from.nodeId);
+    const tn = editor.findNode(other.to.nodeId);
+    if (!on || !tn) continue;
+    if ([on.id, tn.id].includes(fromNode.id) || [on.id, tn.id].includes(toNode.id)) continue;
+    const opts = edgePolylinePoints(other, on, tn, editor);
+    const hit = firstSegmentIntersection(pts, opts);
+    if (!hit) continue;
+    const usedNodeIds = new Set(editor.documentData.nodes.map((node) => node.id));
+    const usedEdgeIds = new Set(editor.documentData.edges.map((item) => item.id));
+    const junction = normalizeNodeLocal(
+      { id: undefined, type: 'junction', x: hit.x - 14, y: hit.y - 14, text: '' },
+      editor.documentData.nodes.length,
+      usedNodeIds,
+      editor.nodeSizeBounds(),
+    );
+    editor.documentData.nodes.push(junction);
+    const style = {
+      route: edge.route,
+      strokeWidth: edge.strokeWidth,
+      startMarker: edge.startMarker,
+      endMarker: edge.endMarker,
+      label: '',
+      ...(edge.color ? { color: edge.color } : {}),
+      ...(edge.strokeStyle ? { strokeStyle: edge.strokeStyle } : {}),
+    };
+    const nodeIds = new Set(editor.documentData.nodes.map((node) => node.id));
+    const e1 = normalizeEdge(
+      { from: { ...edge.from }, to: { nodeId: junction.id, port: 'left' }, ...style },
+      0,
+      nodeIds,
+      usedEdgeIds,
+    );
+    const e2 = normalizeEdge(
+      { from: { nodeId: junction.id, port: 'right' }, to: { ...edge.to }, ...style },
+      1,
+      nodeIds,
+      usedEdgeIds,
+    );
+    const edgeIndex = editor.documentData.edges.findIndex((item) => item.id === edge.id);
+    if (e1 && e2 && edgeIndex !== -1) {
+      editor.documentData.edges.splice(edgeIndex, 1, e1, e2);
+      return e1;
+    }
+    editor.documentData.nodes.pop();
+    return null;
+  }
+  return null;
+}
+
 export function getPortOuterOffset(node, port) {
   if (!node || node.type === 'label') return 0;
   const visual = nodeVisualScale(node);
@@ -501,6 +936,29 @@ export function buildEdgePath(edge, fromNode = null, toNode = null, ctx = null) 
   const fromRetract = Math.min(maxRetract, fromMarkerRetract + fromBorderRetract);
   const toRetract = Math.min(maxRetract, toMarkerRetract + toBorderRetract);
 
+  const fromPoint =
+    fromRetract > 0
+      ? offsetPoint(rawFromPoint, getPortNormal(fromPort), fromRetract)
+      : rawFromPoint;
+  const toPoint =
+    toRetract > 0 ? offsetPoint(rawToPoint, getPortNormal(toPort), toRetract) : rawToPoint;
+
+  // Waypoints: every route style passes through edge.points.
+  const waypoints = normalizePointsList(edge?.points);
+  if (waypoints) {
+    const obstacles = collectRouteObstacles(ctx, fromNode, toNode, metrics.clearance);
+    return buildWaypointRoute(
+      route,
+      fromPoint,
+      toPoint,
+      fromPort,
+      toPort,
+      waypoints,
+      metrics,
+      obstacles,
+    );
+  }
+
   if (route === 'straight') {
     const borderFrom =
       fromBorderRetract > 0
@@ -530,18 +988,51 @@ export function buildEdgePath(edge, fromNode = null, toNode = null, ctx = null) 
     return buildStraightPath(rawFromPoint, rawToPoint);
   }
 
-  const fromPoint =
-    fromRetract > 0
-      ? offsetPoint(rawFromPoint, getPortNormal(fromPort), fromRetract)
-      : rawFromPoint;
-  const toPoint =
-    toRetract > 0 ? offsetPoint(rawToPoint, getPortNormal(toPort), toRetract) : rawToPoint;
-
   if (route === 'orthogonal') {
     const fromRect =
       !edge?.fromPoint && fromNode ? getNodeRectBounds(fromNode, metrics.clearance) : null;
     const toRect = !edge?.toPoint && toNode ? getNodeRectBounds(toNode, metrics.clearance) : null;
-    return buildOrthogonalPath(fromPoint, toPoint, fromPort, toPort, fromRect, toRect, metrics);
+    const base = buildOrthogonalPath(fromPoint, toPoint, fromPort, toPort, fromRect, toRect, metrics);
+    // Obstacle-aware: pad ALL node rects. When the base path crosses a third
+    // node, re-route the stub-to-stub corridor around every obstacle.
+    const obstacles = collectRouteObstacles(ctx, fromNode, toNode, metrics.clearance);
+    if (obstacles && obstacles.length > 2) {
+      const points =
+        fromRect && toRect
+          ? getOrthogonalPoints(fromPoint, toPoint, fromPort, toPort, fromRect, toRect, metrics)
+          : (() => {
+              const fromStub = offsetPoint(fromPoint, getPortNormal(fromPort), metrics.stub);
+              const toStub = offsetPoint(toPoint, getPortNormal(toPort), metrics.stub);
+              const list = [];
+              [fromPoint, fromStub, ...getOrthogonalMidpoints(fromStub, toStub, fromPort, toPort), toStub, toPoint].forEach(
+                (point) => addDistinctPoint(list, point),
+              );
+              return list;
+            })();
+      if (pathIntersectsObstacles(points, obstacles)) {
+        const fromStub = points[1] || fromPoint;
+        const toStub = points[points.length - 2] || toPoint;
+        const alternative = routeAroundObstacles(fromStub, toStub, obstacles);
+        if (alternative) {
+          const rerouted = simplifyPoints([fromPoint, ...alternative, toPoint]);
+          const label = getPolylineLabelPoint(rerouted);
+          return { d: buildRoundedPath(rerouted, metrics.corner), labelX: label.x, labelY: label.y };
+        }
+      }
+    }
+    return base;
+  }
+
+  if (route === 'step') {
+    const points = buildStepPoints(fromPoint, toPoint, fromPort, toPort, metrics);
+    const label = getPolylineLabelPoint(points);
+    return { d: buildRoundedPath(points, metrics.corner), labelX: label.x, labelY: label.y };
+  }
+
+  if (route === 'bus') {
+    const points = buildBusPoints(fromPoint, toPoint, fromPort, toPort, metrics);
+    const label = getPolylineLabelPoint(points);
+    return { d: buildRoundedPath(points, metrics.corner), labelX: label.x, labelY: label.y };
   }
 
   return buildCurvePath(fromPoint, toPoint, fromPort, toPort, metrics);
@@ -606,6 +1097,55 @@ export function createDotMarker(
     }),
   );
   return marker;
+}
+
+// --- Ports v2 multiplicity + canConnect validation -----------------------------
+export function countPortConnections(editor, nodeId, port, excludeEdgeId = null) {
+  return editor.documentData.edges.reduce((count, edge) => {
+    if (edge.id === excludeEdgeId) return count;
+    if (
+      (edge.from.nodeId === nodeId && edge.from.port === port) ||
+      (edge.to.nodeId === nodeId && edge.to.port === port)
+    ) {
+      return count + 1;
+    }
+    return count;
+  }, 0);
+}
+
+// Returns an error payload when `endpoint`'s port is at maxConnections.
+export function portCapacityError(editor, endpoint, excludeEdgeId = null) {
+  const node = editor.findNode(endpoint?.nodeId);
+  if (!node) return null;
+  const entry = getPortEntry(node, endpoint.port);
+  if (!entry || entry.maxConnections == null) return null;
+  if (countPortConnections(editor, endpoint.nodeId, entry.id, excludeEdgeId) >= entry.maxConnections) {
+    return {
+      error: 'port-full',
+      nodeId: endpoint.nodeId,
+      port: entry.id,
+      maxConnections: entry.maxConnections,
+    };
+  }
+  return null;
+}
+
+// The optional canConnect(from, to) hook; a false return forbids the pair.
+export function canConnectError(editor, from, to) {
+  if (typeof editor.canConnect !== 'function') return null;
+  let allowed;
+  try {
+    allowed = editor.canConnect(
+      { nodeId: from.nodeId, port: from.port },
+      { nodeId: to.nodeId, port: to.port },
+    );
+  } catch {
+    allowed = false;
+  }
+  if (allowed === false) {
+    return { error: 'forbidden', from: { ...from }, to: { ...to } };
+  }
+  return null;
 }
 
 // Attaches the edges methods to the editor prototype (mixin).
@@ -825,14 +1365,30 @@ export function applyEdgesMethods(proto) {
     if (!emitBeforeChange(this, options.reason || 'edge:update', patch)) return null;
 
     const nodeIds = new Set(this.documentData.nodes.map((node) => node.id));
-    const nextFrom = patch.from ? normalizeEndpoint(patch.from, edge.from.port) : edge.from;
-    const nextTo = patch.to ? normalizeEndpoint(patch.to, edge.to.port) : edge.to;
+    const portIdsByNode = buildPortIdsByNode(this.documentData.nodes);
+    const nextFrom = patch.from
+      ? normalizeEndpoint(patch.from, edge.from.port, portIdsByNode)
+      : edge.from;
+    const nextTo = patch.to ? normalizeEndpoint(patch.to, edge.to.port, portIdsByNode) : edge.to;
 
     if (patch.from != null || patch.to != null) {
       if (!nodeIds.has(nextFrom.nodeId) || !nodeIds.has(nextTo.nodeId)) return null;
-      if (!FLOWCHART_PORTS.includes(nextFrom.port) || !FLOWCHART_PORTS.includes(nextTo.port))
-        return null;
+      const validPort = (endpoint) =>
+        FLOWCHART_PORTS.includes(endpoint.port) || portIdsByNode.get(endpoint.nodeId)?.has(endpoint.port);
+      if (!validPort(nextFrom) || !validPort(nextTo)) return null;
       if (nextFrom.nodeId === nextTo.nodeId && nextFrom.port === nextTo.port) return null;
+      // Ports v2: multiplicity + canConnect are enforced before mutating.
+      const capacityError =
+        portCapacityError(this, nextFrom, edgeId) || portCapacityError(this, nextTo, edgeId);
+      if (capacityError) {
+        this.emit('connect', { ...capacityError, edge: null });
+        return null;
+      }
+      const forbidden = canConnectError(this, nextFrom, nextTo);
+      if (forbidden) {
+        this.emit('connect', { ...forbidden, edge: null });
+        return null;
+      }
       edge.from = nextFrom;
       edge.to = nextTo;
     }
@@ -873,11 +1429,18 @@ export function applyEdgesMethods(proto) {
       if (nextStrokeStyle && nextStrokeStyle !== 'solid') edge.strokeStyle = nextStrokeStyle;
       else delete edge.strokeStyle;
     }
+    if ('points' in patch) {
+      const points = normalizePointsList(patch.points);
+      if (points) edge.points = points;
+      else delete edge.points;
+    }
     if (isPlainObject(patch.data)) {
       edge.data = deepClone(patch.data);
     }
 
     syncEdgeKind(edge);
+
+    if (this.autoJunction) autoJunctionForEdge(this, edge);
 
     this.render({
       scene: true,
@@ -910,9 +1473,9 @@ export function applyEdgesMethods(proto) {
           y: fromNode.y + fromNode.height / 2,
         };
         const toCenter = { x: toNode.x + toNode.width / 2, y: toNode.y + toNode.height / 2 };
-        if (!FLOWCHART_PORTS.includes(from.port))
+        if (!FLOWCHART_PORTS.includes(from.port) && !getNodePortIds(fromNode).has(from.port))
           from.port = getPortByDirection(fromNode, toCenter).port;
-        if (!FLOWCHART_PORTS.includes(to.port))
+        if (!FLOWCHART_PORTS.includes(to.port) && !getNodePortIds(toNode).has(to.port))
           to.port = getPortByDirection(toNode, fromCenter).port;
       }
     }
@@ -929,17 +1492,40 @@ export function applyEdgesMethods(proto) {
     const input = this.resolveEdgeEndpoints(partialEdge);
     const nodeIds = new Set(this.documentData.nodes.map((node) => node.id));
     const usedIds = new Set(this.documentData.edges.map((edge) => edge.id));
-    const edge = normalizeEdge(input, this.documentData.edges.length, nodeIds, usedIds);
+    const edge = normalizeEdge(
+      input,
+      this.documentData.edges.length,
+      nodeIds,
+      usedIds,
+      buildPortIdsByNode(this.documentData.nodes),
+    );
 
     if (!edge) return null;
     if (edge.from.nodeId === edge.to.nodeId && edge.from.port === edge.to.port) return null;
 
+    // Ports v2: enforce maxConnections per port and the canConnect hook before
+    // committing. Rejections surface on the `connect` event as an error payload.
+    const capacityError = portCapacityError(this, edge.from) || portCapacityError(this, edge.to);
+    if (capacityError) {
+      this.emit('connect', { ...capacityError, edge: null });
+      return null;
+    }
+    const forbidden = canConnectError(this, edge.from, edge.to);
+    if (forbidden) {
+      this.emit('connect', { ...forbidden, edge: null });
+      return null;
+    }
+
     this.documentData.edges.push(edge);
-    this.select({ kind: 'edge', id: edge.id });
+    let added = edge;
+    if (this.autoJunction) {
+      added = autoJunctionForEdge(this, edge) || edge;
+    }
+    this.select({ kind: 'edge', id: added.id });
     this.syncJsonTextarea();
-    this.emit('connect', { edge: deepClone(edge) });
-    this.emitChange('edge:add', { edge: deepClone(edge) });
-    return deepClone(edge);
+    this.emit('connect', { edge: deepClone(added) });
+    this.emitChange('edge:add', { edge: deepClone(added) });
+    return deepClone(added);
   };
 
   proto.removeEdge = function removeEdge(edgeId) {

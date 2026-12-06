@@ -28,6 +28,16 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./bpmn": {
+      "types": "./dist/bpmn.d.ts",
+      "import": "./dist/bpmn.js",
+      "require": "./dist/bpmn.cjs"
+    },
+    "./yjs": {
+      "types": "./dist/yjs.d.ts",
+      "import": "./dist/yjs.js",
+      "require": "./dist/yjs.cjs"
+    },
     "./css": {
       "types": "./styles.d.ts",
       "default": "./dist/vd3-flowchart.css"
@@ -67,7 +77,13 @@
     "test:skills": "node scripts/check-skills.mjs"
   },
   "peerDependencies": {
-    "vue": ">=3.3.0"
+    "vue": ">=3.3.0",
+    "yjs": ">=13.6.0"
+  },
+  "peerDependenciesMeta": {
+    "yjs": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

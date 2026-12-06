@@ -156,7 +156,9 @@ export function applyExportMethods(proto) {
     const sceneGroup = svgEl('g', { class: 'vd-flowchart-export-scene' });
     const edgesClone = this.edgesLayer.cloneNode(true);
     edgesClone
-      .querySelectorAll('.vd-flowchart-edge-hit, .vd-flowchart-edge-selection')
+      .querySelectorAll(
+        '.vd-flowchart-edge-hit, .vd-flowchart-edge-selection, .vd-flowchart-waypoints',
+      )
       .forEach((el) => el.remove());
     edgesClone.querySelectorAll('.vd-flowchart-edge').forEach((edgeGroup) => {
       edgeGroup.classList.remove('is-selected', 'is-reconnecting');

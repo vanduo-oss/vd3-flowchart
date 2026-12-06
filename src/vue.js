@@ -22,6 +22,12 @@ const EDITOR_OPTION_KEYS = [
   'historyLimit',
   'keyboardShortcuts',
   'snapGuides',
+  'snapToGrid',
+  'gridLines',
+  'theme',
+  'labels',
+  'canConnect',
+  'autoJunction',
   'minimap',
   'autoLayout',
   'minScale',
@@ -52,6 +58,18 @@ export const VdFlowchart = defineComponent({
     keyboardShortcuts: { type: String, default: 'mindmap' },
     /** Snap dragged nodes to other nodes' edges and centres (default true). */
     snapGuides: { type: Boolean, default: true },
+    /** Additionally snap dragged nodes to the grid (default false). */
+    snapToGrid: { type: Boolean, default: false },
+    /** Background grid lines: 'none' | 'minor' | 'major' (default 'minor'). */
+    gridLines: { type: String, default: 'minor' },
+    /** Color theme: 'light' | 'dark' | 'auto' (sets data-theme on the shell). */
+    theme: { type: String, default: undefined },
+    /** UI string overrides for i18n (see FLOWCHART_DEFAULT_LABELS). */
+    labels: { type: Object, default: undefined },
+    /** Connection validation hook: canConnect(from, to) -> boolean. */
+    canConnect: { type: Function, default: undefined },
+    /** Auto-insert a junction node when edges cross (default false). */
+    autoJunction: { type: Boolean, default: false },
     /** Show the overview minimap in the canvas corner (default true). */
     minimap: { type: Boolean, default: true },
     /** Re-run the current layout after keyboard or handle insertions (default false). */
@@ -155,6 +173,16 @@ export const VdFlowchart = defineComponent({
       pasteSelection: () => instance?.pasteSelection() ?? null,
       cutSelection: () => Boolean(instance?.cutSelection()),
       exportSvg: (options) => instance?.exportSvg(options) ?? '',
+      exportPng: (options) => instance?.exportPng?.(options) ?? Promise.reject(new Error('no editor')),
+      print: (options) => Boolean(instance?.print?.(options)),
+      importMermaid: (text) => instance?.importMermaid?.(text) ?? null,
+      importDot: (text) => instance?.importDot?.(text) ?? null,
+      toMermaid: (options) => instance?.toMermaid?.(options) ?? '',
+      attachProvider: (provider) => instance?.attachProvider?.(provider) ?? instance,
+      detachProvider: () => instance?.detachProvider?.(),
+      zoomToSelection: () => instance?.zoomToSelection?.(),
+      find: (text) => instance?.find?.(text) ?? [],
+      markHistory: (label) => instance?.markHistory?.(label),
     });
 
     return () => h('div', { ref: el, class: 'vd-flowchart' });

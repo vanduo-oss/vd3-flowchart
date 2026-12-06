@@ -53,7 +53,17 @@ export const FLOWCHART_PORTS = ['top', 'right', 'bottom', 'left'];
 
 export const FLOWCHART_EDGE_MARKERS = ['none', 'arrow', 'dot'];
 
-export const FLOWCHART_EDGE_ROUTES = ['curve', 'straight', 'orthogonal'];
+export const FLOWCHART_EDGE_ROUTES = ['curve', 'straight', 'orthogonal', 'step', 'bus'];
+
+export const FLOWCHART_GRID_LINES = ['none', 'minor', 'major'];
+
+export const FLOWCHART_THEMES = ['light', 'dark', 'auto'];
+
+/** System-clipboard MIME type carrying a flowchart JSON document. */
+export const FLOWCHART_CLIPBOARD_MIME = 'application/vnd.vd3-flowchart+json';
+
+/** Padding (world units) a container keeps around its children: header on top. */
+export const CONTAINER_PADDING = { left: 16, top: 40, right: 16, bottom: 16 };
 
 export const FLOWCHART_EDGE_STROKE_STYLES = ['solid', 'dashed', 'dotted', 'animated'];
 
@@ -268,6 +278,67 @@ export function normalizeNodeType(type) {
   // FLOWCHART_NODE_TYPES is advisory: plugin-registered types pass through,
   // anything else falls back to rounded-rect (load() warns — see normalizeNode).
   return FLOWCHART_NODE_TYPES.includes(type) || nodeTypeRegistry.has(type) ? type : 'rounded-rect';
+}
+
+// --- Ports v2 ---------------------------------------------------------------
+// A port entry is { id, side, label?, maxConnections?, x?, y? }: `id` is what
+// edges reference (default ports use the side as id), `side` anchors it,
+// `label` renders next to the handle, `maxConnections` caps incident edges,
+// and x/y are optional local-coordinate overrides for the anchor.
+export function normalizePortEntry(entry) {
+  if (typeof entry === 'string') {
+    return FLOWCHART_PORTS.includes(entry) ? { id: entry, side: entry } : null;
+  }
+  if (!isPlainObject(entry)) return null;
+  const side = FLOWCHART_PORTS.includes(entry.side) ? entry.side : FLOWCHART_PORTS.includes(entry.id) ? entry.id : null;
+  if (!side) return null;
+  const port = { id: sanitizeId(entry.id) || side, side };
+  if (typeof entry.label === 'string' && entry.label.trim()) {
+    port.label = entry.label.trim().slice(0, 48);
+  }
+  const maxConnections = Number(entry.maxConnections);
+  if (Number.isFinite(maxConnections) && maxConnections > 0) {
+    port.maxConnections = Math.floor(maxConnections);
+  }
+  if (Number.isFinite(Number(entry.x))) port.x = formatNumber(Number(entry.x));
+  if (Number.isFinite(Number(entry.y))) port.y = formatNumber(Number(entry.y));
+  return port;
+}
+
+export function normalizePortList(raw) {
+  if (!Array.isArray(raw)) return null;
+  const ports = raw.map(normalizePortEntry).filter(Boolean);
+  return ports.length ? ports : null;
+}
+
+// Connection ports of a node: a per-instance `node.ports` override wins, then
+// the plugin-registered list of its type, otherwise the four built-in sides.
+export function getNodePorts(node) {
+  const override = normalizePortList(node?.ports);
+  if (override) return override;
+  const spec = getNodeSpec(node?.type);
+  const ports = spec?.ports;
+  const entries =
+    typeof ports === 'function' ? ports(node) : Array.isArray(ports) ? ports : FLOWCHART_PORTS;
+  const normalized = (entries || []).map(normalizePortEntry).filter(Boolean);
+  return normalized.length ? normalized : FLOWCHART_PORTS.map((side) => ({ id: side, side }));
+}
+
+// The effective port entry for `portId` on `node` (id match, then side match).
+export function getPortEntry(node, portId) {
+  if (!node || portId == null) return null;
+  const ports = getNodePorts(node);
+  return ports.find((entry) => entry.id === portId) || ports.find((entry) => entry.side === portId) || null;
+}
+
+// Ids an edge endpoint may reference on `node`: the side ports plus every
+// declared port id.
+export function getNodePortIds(node) {
+  return new Set(getNodePorts(node).map((entry) => entry.id));
+}
+
+export function buildPortIdsByNode(nodes) {
+  return new Map((nodes || []).map((node) => [node.id, getNodePortIds(node)]));
 }
 
 export function getNodeSpec(type) {
@@ -635,6 +706,13 @@ export function normalizeNode(rawNode, index, usedIds, sizeBounds, warnings) {
   const textColor = sanitizeCssColor(rawNode?.textColor ?? rawNode?.data?.textColor);
   if (textColor) node.textColor = textColor;
   if (rawNode?.locked === true || rawNode?.data?.locked === true) node.locked = true;
+  // Format extension (written only when non-default, doc version stays 1.3.0):
+  // containers/swimlanes reference their parent; ports v2 overrides the
+  // type's port list per instance.
+  const parentId = sanitizeId(rawNode?.parentId ?? rawNode?.data?.parentId);
+  if (parentId && parentId !== node.id) node.parentId = parentId;
+  const ports = normalizePortList(rawNode?.ports ?? rawNode?.data?.ports);
+  if (ports) node.ports = ports;
   // Unknown types fall back to rounded-rect; warn only when no plugin claimed
   // the type (load() surfaces these via editor.loadWarnings).
   if (rawType && rawType !== type && !nodeTypeRegistry.has(rawType)) {
@@ -645,6 +723,34 @@ export function normalizeNode(rawNode, index, usedIds, sizeBounds, warnings) {
   return node;
 }
 
+// Drop parentId links that dangle or would create a parent cycle (the input is
+// never mutated; nodes are already normalized clones here).
+export function pruneInvalidParentLinks(nodes, warnings) {
+  const ids = new Set(nodes.map((node) => node.id));
+  const parentOf = new Map(nodes.map((node) => [node.id, node.parentId || null]));
+  nodes.forEach((node) => {
+    const parentId = node.parentId;
+    if (!parentId) return;
+    if (!ids.has(parentId)) {
+      warnings?.push(`Node "${node.id}" references unknown parent "${parentId}"; parentId dropped.`);
+      delete node.parentId;
+      return;
+    }
+    // Cycle walk with a visited set.
+    const seen = new Set([node.id]);
+    let cursor = parentId;
+    while (cursor) {
+      if (seen.has(cursor)) {
+        warnings?.push(`Node "${node.id}" parentId cycle at "${cursor}"; parentId dropped.`);
+        delete node.parentId;
+        return;
+      }
+      seen.add(cursor);
+      cursor = parentOf.get(cursor) || null;
+    }
+  });
+}
+
 export function computeHiddenNodeIds(nodes, edges) {
   const collapsed = new Set(nodes.filter((node) => node.collapsed).map((node) => node.id));
   if (!collapsed.size) return new Set();
@@ -652,6 +758,12 @@ export function computeHiddenNodeIds(nodes, edges) {
   edges.forEach((edge) => {
     if (edge.from.nodeId === edge.to.nodeId) return;
     outgoing.get(edge.from.nodeId)?.push(edge.to.nodeId);
+  });
+  // Containers generalize collapse: a collapsed lane hides its parentId children too.
+  nodes.forEach((node) => {
+    if (node.parentId && node.parentId !== node.id) {
+      outgoing.get(node.parentId)?.push(node.id);
+    }
   });
 
   const candidates = new Set();
@@ -679,16 +791,23 @@ export function computeHiddenNodeIds(nodes, edges) {
   return candidates;
 }
 
-export function normalizeEndpoint(rawEndpoint, fallbackPort) {
+export function normalizeEndpoint(rawEndpoint, fallbackPort, portIdsByNode = null) {
+  const resolve = (nodeIdValue, port) => {
+    if (FLOWCHART_PORTS.includes(port)) return port;
+    // Ports v2: named port ids declared by the node's type or node.ports.
+    if (nodeIdValue && portIdsByNode?.get(nodeIdValue)?.has(port)) return port;
+    return fallbackPort;
+  };
   if (typeof rawEndpoint === 'string') {
     return {
       nodeId: sanitizeId(rawEndpoint),
       port: fallbackPort,
     };
   }
+  const nodeId = sanitizeId(rawEndpoint?.nodeId);
   return {
-    nodeId: sanitizeId(rawEndpoint?.nodeId),
-    port: FLOWCHART_PORTS.includes(rawEndpoint?.port) ? rawEndpoint.port : fallbackPort,
+    nodeId,
+    port: resolve(nodeId, rawEndpoint?.port),
   };
 }
 
@@ -707,12 +826,36 @@ export function syncEdgeKind(edge) {
   edge.kind = edge.startMarker === 'none' && edge.endMarker === 'none' ? 'line' : 'arrow';
 }
 
-export function normalizeEdge(rawEdge, index, nodeIds, usedIds) {
-  const from = normalizeEndpoint(rawEdge?.from, 'right');
-  const to = normalizeEndpoint(rawEdge?.to, 'left');
+export function normalizeEndpointPort(port, fallbackPort, portIdsByNode, nodeId) {
+  if (FLOWCHART_PORTS.includes(port)) return port;
+  if (nodeId && portIdsByNode?.get(nodeId)?.has(port)) return port;
+  return fallbackPort;
+}
+
+export function normalizePointsList(rawPoints) {
+  if (!Array.isArray(rawPoints)) return null;
+  const points = [];
+  rawPoints.forEach((point) => {
+    const x = Number(point?.x);
+    const y = Number(point?.y);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      points.push({ x: formatNumber(x), y: formatNumber(y) });
+    }
+  });
+  return points.length ? points : null;
+}
+
+export function normalizeEdge(rawEdge, index, nodeIds, usedIds, portIdsByNode = null) {
+  const from = normalizeEndpoint(rawEdge?.from, 'right', portIdsByNode);
+  const to = normalizeEndpoint(rawEdge?.to, 'left', portIdsByNode);
   if (!from.nodeId || !to.nodeId) return null;
   if (!nodeIds.has(from.nodeId) || !nodeIds.has(to.nodeId)) return null;
-  if (!FLOWCHART_PORTS.includes(from.port) || !FLOWCHART_PORTS.includes(to.port)) return null;
+  if (
+    !(FLOWCHART_PORTS.includes(from.port) || portIdsByNode?.get(from.nodeId)?.has(from.port)) ||
+    !(FLOWCHART_PORTS.includes(to.port) || portIdsByNode?.get(to.nodeId)?.has(to.port))
+  ) {
+    return null;
+  }
 
   const legacyKind = rawEdge?.kind === 'line' ? 'line' : 'arrow';
   const startMarker = normalizeEdgeMarker(rawEdge?.startMarker) ?? 'none';
@@ -735,6 +878,9 @@ export function normalizeEdge(rawEdge, index, nodeIds, usedIds) {
   if (color) edge.color = color;
   const strokeStyle = normalizeEdgeStrokeStyle(rawEdge?.strokeStyle ?? rawEdge?.data?.strokeStyle);
   if (strokeStyle !== 'solid') edge.strokeStyle = strokeStyle;
+  // Waypoints (written only when non-empty; rounded 2dp like other geometry).
+  const points = normalizePointsList(rawEdge?.points ?? rawEdge?.data?.points);
+  if (points) edge.points = points;
   syncEdgeKind(edge);
   return edge;
 }
@@ -796,11 +942,14 @@ export function normalizeDocument(input, limits = {}) {
     .map((node, index) =>
       normalizeNode(node, index, usedNodeIds, limits.sizeBounds, limits.warnings),
     );
+  pruneInvalidParentLinks(nodes, limits.warnings);
   const nodeIds = new Set(nodes.map((node) => node.id));
+  // Ports v2: endpoint ports may reference a node's declared port ids.
+  const portIdsByNode = buildPortIdsByNode(nodes);
   const usedEdgeIds = new Set();
   const edges = (Array.isArray(source.edges) ? source.edges : [])
     .slice(0, MAX_EDGES)
-    .map((edge, index) => normalizeEdge(edge, index, nodeIds, usedEdgeIds))
+    .map((edge, index) => normalizeEdge(edge, index, nodeIds, usedEdgeIds, portIdsByNode))
     .filter(Boolean);
 
   return {
@@ -809,6 +958,40 @@ export function normalizeDocument(input, limits = {}) {
     nodes,
     edges,
   };
+}
+
+// --- Containers / swimlanes (node.parentId) ---------------------------------
+// Pure helpers over the node array; the editor-level auto-grow/drag-clamp
+// lives in src/features/containers.js.
+export function getChildrenByParent(nodes, parentId) {
+  return (nodes || []).filter((node) => node.parentId === parentId);
+}
+
+export function getParentNodeById(nodes, nodeId) {
+  const node = (nodes || []).find((item) => item.id === nodeId);
+  if (!node?.parentId) return null;
+  return (nodes || []).find((item) => item.id === node.parentId) || null;
+}
+
+// Ancestors of a node via parentId (for routing: an edge between members of a
+// lane must not treat their container as an obstacle).
+export function getAncestorIds(nodes, nodeId) {
+  const ancestors = new Set();
+  let cursor = getParentNodeById(nodes, nodeId);
+  while (cursor && !ancestors.has(cursor.id)) {
+    ancestors.add(cursor.id);
+    cursor = getParentNodeById(nodes, cursor.id);
+  }
+  return ancestors;
+}
+
+export function isContainerNode(nodes, node) {
+  if (!node) return false;
+  return (
+    getChildrenByParent(nodes, node.id).length > 0 ||
+    node.data?.container === true ||
+    node.data?.lane === true
+  );
 }
 
 export function getBounds(nodes) {
@@ -971,6 +1154,24 @@ export function applyModelMethods(proto) {
       this.keyboardShortcuts = normalizeKeyboardShortcuts(options.keyboardShortcuts);
     }
     if ('snapGuides' in options) this.snapGuides = options.snapGuides !== false;
+    if ('snapToGrid' in options) this.snapToGrid = Boolean(options.snapToGrid);
+    if ('gridLines' in options) {
+      this.gridLines = FLOWCHART_GRID_LINES.includes(options.gridLines) ? options.gridLines : 'minor';
+    }
+    if ('theme' in options) {
+      this.theme = FLOWCHART_THEMES.includes(options.theme) ? options.theme : null;
+      this.applyTheme?.();
+    }
+    if ('labels' in options) {
+      if (isPlainObject(options.labels)) {
+        Object.assign(this.labels, options.labels);
+      }
+      this.syncChromeLabels?.();
+    }
+    if ('canConnect' in options) {
+      this.canConnect = typeof options.canConnect === 'function' ? options.canConnect : null;
+    }
+    if ('autoJunction' in options) this.autoJunction = Boolean(options.autoJunction);
     if ('minimap' in options) this.setMinimapEnabled(options.minimap !== false);
     if ('autoLayout' in options) this.autoLayout = Boolean(options.autoLayout);
     if (
@@ -1057,7 +1258,9 @@ export function applyModelMethods(proto) {
     this.selection = this.resolvePreservedSelection(previousSelection, options.preserveSelection);
     this.render();
     if (options.silent) {
-      if (this.historyEnabled) this.recordHistory('load');
+      // Collaboration providers apply remote docs silently AND without a
+      // history entry (fromProvider); Vue data sync keeps the 1.6.1 behavior.
+      if (this.historyEnabled && !options.fromProvider) this.recordHistory('load');
     } else {
       this.emitChange('load');
     }
