@@ -108,11 +108,12 @@ export function syncChromeLabels(editor) {
   const t = editor.t;
   if (!t || !editor.toolbar) return editor;
   editor.toolbar.setAttribute('aria-label', t('toolbarLabel', 'Flowchart tools'));
+  // Keys match FLOWCHART_DEFAULT_LABELS / the toolbar item actions.
   const actionLabels = {
-    'zoom-out': ['zoomOut', 'Zoom out'],
-    'zoom-in': ['zoomIn', 'Zoom in'],
-    'reset-view': ['resetView', 'Reset view'],
-    'fit-view': ['fitView', 'Fit view'],
+    'zoom-out': ['zoom-out', 'Zoom out'],
+    'zoom-in': ['zoom-in', 'Zoom in'],
+    'reset-view': ['reset-view', 'Reset view'],
+    'fit-view': ['fit-view', 'Fit view'],
     undo: ['undo', 'Undo'],
     redo: ['redo', 'Redo'],
     'color-popover': ['colorSelection', 'Color selection'],

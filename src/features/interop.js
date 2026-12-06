@@ -47,9 +47,9 @@ function splitStatements(text) {
   let line = 1;
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
-    if (char === '\n') line += 1;
     if (quote) {
       current += char;
+      if (char === '\n') line += 1;
       if (char === quote && text[index - 1] !== '\\') quote = null;
       continue;
     }
@@ -63,6 +63,7 @@ function splitStatements(text) {
     if ((char === ';' && depth === 0) || char === '\n') {
       statements.push({ text: current, line });
       current = '';
+      if (char === '\n') line += 1;
       continue;
     }
     current += char;
@@ -85,7 +86,7 @@ function unquote(label) {
 
 // Parse one endpoint like `A["Start here"]` into { id, label, shape }.
 const ENDPOINT_RE =
-  /^\s*([A-Za-z0-9_][\w-]*)\s*(?:\[\(([^\]]*)\)\]|\[([^\]]*)\]|\(([^)]*)\)|\{\{([^}]*)\}\}|>([^\]]*)\])?\s*$/;
+  /^\s*([A-Za-z0-9_][\w-]*)\s*(?:\[\(([^\]]*)\)\]|\[([^\]]*)\]|\(([^)]*)\)|\{\{([^}]*)\}\}|\{([^}]*)\}|>([^\]]*)\])?\s*$/;
 
 function parseEndpoint(raw, line) {
   const match = ENDPOINT_RE.exec(raw);
@@ -93,20 +94,20 @@ function parseEndpoint(raw, line) {
     throw new Error(`Mermaid parse error (line ${line}): cannot parse "${raw.trim()}".`);
   }
   const id = match[1];
-  const label = unquote(match[2] ?? match[3] ?? match[4] ?? match[5] ?? match[6] ?? '');
+  const label = unquote(match[2] ?? match[3] ?? match[4] ?? match[5] ?? match[6] ?? match[7] ?? '');
   let shape = 'rect';
   if (match[2] != null) shape = 'cylinder';
   else if (match[4] != null) shape = 'circle';
-  else if (match[5] != null) shape = 'diamond';
-  else if (match[6] != null) shape = 'flag';
+  else if (match[5] != null || match[6] != null) shape = 'diamond';
+  else if (match[7] != null) shape = 'flag';
   return { id, label, shape };
 }
 
 function parseConnector(rest, line) {
   if (rest.startsWith('-->|')) {
-    const end = rest.indexOf('|>', 3);
+    const end = rest.indexOf('|', 4);
     if (end === -1) throw new Error(`Mermaid parse error (line ${line}): unterminated -->|...|.`);
-    return { kind: 'arrow', label: rest.slice(3, end).trim(), length: end + 2 };
+    return { kind: 'arrow', label: rest.slice(4, end).trim(), length: end + 1 };
   }
   if (rest.startsWith('-->')) return { kind: 'arrow', label: '', length: 3 };
   if (rest.startsWith('---|')) {
@@ -338,12 +339,13 @@ function dotStatements(text) {
   let current = '';
   let line = 1;
   let quote = null;
-  let depth = 0;
+  // The body slice starts just after the opening '{', so we are already inside.
+  let depth = 1;
   for (let index = 0; index < withoutComments.length; index += 1) {
     const char = withoutComments[index];
-    if (char === '\n') line += 1;
     if (quote) {
       current += char;
+      if (char === '\n') line += 1;
       if (char === quote && withoutComments[index - 1] !== '\\') quote = null;
       continue;
     }
@@ -359,9 +361,12 @@ function dotStatements(text) {
       current = '';
       continue;
     }
-    if (char === '\n' && depth >= 1 && current.trim()) {
-      statements.push({ text: current, line });
-      current = '';
+    if (char === '\n') {
+      if (depth >= 1 && current.trim()) {
+        statements.push({ text: current, line });
+        current = '';
+      }
+      line += 1;
       continue;
     }
     current += char;

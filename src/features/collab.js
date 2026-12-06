@@ -74,13 +74,17 @@ export function attachProvider(editor, provider) {
   const previous = editor.provider;
   if (previous?.unsubscribe) previous.unsubscribe();
 
-  const unsubscribe = editor.on('change', (payload) => {
+  // `on` returns the editor (chainable), so the unsubscribe closure is built
+  // from `off` explicitly.
+  const broadcastHandler = (payload) => {
     try {
       provider.broadcast?.(payload);
     } catch {
       /* a broken transport must not break the editor */
     }
-  });
+  };
+  editor.on('change', broadcastHandler);
+  const unsubscribe = () => editor.off('change', broadcastHandler);
 
   editor.provider = {
     provider,
