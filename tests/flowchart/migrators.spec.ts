@@ -49,20 +49,37 @@ describe('migrators — migrateDocument', () => {
     }));
     const input = { version: '1.0.5', nodes: [{ id: 'a' }], edges: [] };
     const { document, warnings } = migrateDocument(input);
-    expect(document.version).toBe('1.3.0');
+    // The chain continues through the built-in 1.3.0 -> 1.4.0 step.
+    expect(document.version).toBe('1.4.0');
     expect(document.migratedFrom105).toBe(true);
     expect(document.migratedFrom110).toBe(true);
-    expect(warnings).toHaveLength(2);
+    expect(warnings).toHaveLength(3);
     expect(warnings[0]).toContain('1.0.5');
     expect(warnings[1]).toContain('1.1.0');
+    expect(warnings[2]).toContain('1.3.0');
     // The input is never mutated.
     expect(input.version).toBe('1.0.5');
     expect('migratedFrom105' in input).toBe(false);
   });
 
+  it('ships a built-in 1.3.0 -> 1.4.0 migrator (identity + version field)', () => {
+    const input = { version: '1.3.0', nodes: [{ id: 'a', type: 'rect' }], edges: [] };
+    const { document, warnings } = migrateDocument(input);
+    expect(document.version).toBe('1.4.0');
+    expect(document.nodes).toEqual([{ id: 'a', type: 'rect' }]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('1.3.0');
+    expect(warnings[0]).toContain('1.4.0');
+    expect(input.version).toBe('1.3.0'); // input untouched
+    // The current version passes through with no warnings.
+    const current = migrateDocument({ version: '1.4.0', nodes: [] });
+    expect(current.document.version).toBe('1.4.0');
+    expect(current.warnings).toEqual([]);
+  });
+
   it('accepts string input and documents without a version', () => {
-    const { document, warnings } = migrateDocument('{"version":"1.3.0","nodes":[]}');
-    expect(document.version).toBe('1.3.0');
+    const { document, warnings } = migrateDocument('{"version":"1.2.0","nodes":[]}');
+    expect(document.version).toBe('1.2.0');
     expect(warnings).toEqual([]);
     const noVersion = migrateDocument({ nodes: [] });
     expect(noVersion.document.nodes).toEqual([]);
@@ -85,7 +102,7 @@ describe('migrators — migrateDocument', () => {
   });
 
   it('rejects future same-major versions with no registered step', () => {
-    expect(() => migrateDocument({ version: '1.4.0', nodes: [] })).toThrow(RangeError);
+    expect(() => migrateDocument({ version: '1.5.0', nodes: [] })).toThrow(RangeError);
   });
 
   it('rejects a migration that returns a non-object', () => {
@@ -114,7 +131,7 @@ describe('migrators — load(data, { migrate: true })', () => {
   it('loads the 1.1 fixture with migrate on (older same-major upgrades)', () => {
     const core = makeCore();
     core.load(fixtureDoc, { migrate: true });
-    expect(core.toJSON().version).toBe('1.3.0');
+    expect(core.toJSON().version).toBe('1.4.0');
     expect(core.toJSON().nodes.map((n: { id: string }) => n.id)).toEqual([
       'start',
       'process',
@@ -130,23 +147,36 @@ describe('migrators — load(data, { migrate: true })', () => {
     expect(core.toJSON()).toEqual(before);
   });
 
-  it('default migrate: false keeps the 1.6.1 reject behavior', () => {
+  it('default migrate: false still rejects versions newer than the current format', () => {
     const core = makeCore();
     core.addNode({ id: 'saved', text: 'Keep me' });
     const before = core.toJSON();
-    expect(() => core.load({ version: '1.4.0', nodes: [] })).toThrow(RangeError);
+    expect(() => core.load({ version: '1.5.0', nodes: [] })).toThrow(RangeError);
     expect(() => core.load({ version: '2.0.0', nodes: [] })).toThrow(RangeError);
     expect(core.toJSON()).toEqual(before);
     expect(core.loadWarnings).toEqual([]);
   });
 
-  it('a 1.3.0 document loads with migrate on and no warnings', () => {
+  it('a 1.3.0 document migrates to 1.4.0 with migrate on (built-in step warns)', () => {
     const core = makeCore();
     core.load(
       { version: '1.3.0', nodes: [{ id: 'x', type: 'rect' }], edges: [] },
       { migrate: true },
     );
     expect(core.toJSON().nodes[0].id).toBe('x');
+    expect(core.toJSON().version).toBe('1.4.0');
+    expect(core.loadWarnings).toHaveLength(1);
+    expect(core.loadWarnings[0]).toContain('1.3.0');
+  });
+
+  it('a 1.4.0 document loads with migrate on and no warnings', () => {
+    const core = makeCore();
+    core.load(
+      { version: '1.4.0', nodes: [{ id: 'x', type: 'rect' }], edges: [] },
+      { migrate: true },
+    );
+    expect(core.toJSON().nodes[0].id).toBe('x');
+    expect(core.toJSON().version).toBe('1.4.0');
     expect(core.loadWarnings).toEqual([]);
   });
 });

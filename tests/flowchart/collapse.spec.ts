@@ -148,13 +148,13 @@ describe('collapsible branches', () => {
   });
 });
 
-describe('document format 1.3.0', () => {
-  it('loads a 1.3.0 document with its collapsed branch and round-trips it', () => {
+describe('document format 1.4.0', () => {
+  it('loads a 1.3.0 document with its collapsed branch and round-trips it as 1.4.0', () => {
     const { instance, element } = editor({});
     instance.load(fixture13);
     expect(renderedNodeIds(element)).toEqual(['root', 'ideas', 'notes']);
     const doc = instance.toJSON();
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
     expect(doc.nodes.find((node) => node.id === 'ideas')).toMatchObject({ collapsed: true });
     expect(doc.nodes.filter((node) => 'collapsed' in node)).toHaveLength(1);
   });

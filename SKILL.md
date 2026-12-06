@@ -88,7 +88,7 @@ background grid (`'minor'` default, `'major'`, or `'none'`); `minimap`
 current tree or radial layout after insertions; `theme` sets `data-theme` on
 the shell (`'light'`, `'dark'`, `'auto'`); `labels` overrides chrome strings
 for i18n (defaults in `FLOWCHART_DEFAULT_LABELS`). Saved JSON uses document
-format 1.3.0, which writes optional `collapsed: true`, `color`, `fill`,
+format 1.4.0, which writes optional `collapsed: true`, `color`, `fill`,
 `stroke`, `textColor`, `locked: true`, and the v2 fields `parentId`, `ports`,
 and `edge.points` on nodes / edges only when non-default.
 
@@ -170,7 +170,7 @@ defaults. Junctions stay 28×28. `getInstance().fitNode(id, padding)` frames one
 visible node; padding is screen pixels. Scale is stored to four decimal places.
 A node smaller than its default size scales its text, markers, and connectors
 with it. The default grid is 12,000 units; a wider camera uses 240,000. The
-same four names are Vue props. Saved JSON stays document format 1.3.0; scale
+same four names are Vue props. Saved JSON stays document format 1.4.0; scale
 and size remain plain numbers.
 
 ## Observed interaction cost

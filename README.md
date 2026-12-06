@@ -6,7 +6,7 @@
 
 A Vue 3 node and edge editor with undo, layout, and a framework-agnostic core. Peer: `vue >=3.3.0`.
 
-**Status: 1.6.1.** `VD_FLOWCHART_VERSION` is the package release. `FLOWCHART_DOCUMENT_VERSION` is `1.3.0`, the value `toJSON()` writes. Bump those independently only with a compatibility plan. Guides: [vd3.vanduo.dev](https://vd3.vanduo.dev/). Agents: [SKILL.md](./SKILL.md).
+**Status: 2.0.0.** `VD_FLOWCHART_VERSION` is the package release. `FLOWCHART_DOCUMENT_VERSION` is `1.4.0`, the value `toJSON()` writes. Bump those independently only with a compatibility plan. Guides: [vd3.vanduo.dev](https://vd3.vanduo.dev/). Agents: [SKILL.md](./SKILL.md).
 
 ## Install
 
@@ -48,8 +48,10 @@ This repo is monitored with [Snyk](https://snyk.io/?utm_source=open-source&utm_m
 
 ## v2 features
 
-Additive on top of 1.6.1; `toJSON()` stays document format `1.3.0` and writes the
-new optional fields (`node.parentId`, `node.ports`, `edge.points`) only when set:
+Additive on top of 1.6.1; `toJSON()` writes document format `1.4.0` — default node/edge
+payloads are unchanged and only the `version` field moved from `1.3.0` — and writes the
+new optional fields (`node.parentId`, `node.ports`, `edge.points`) only when set.
+`load()` accepts document versions 1.1 through 1.4.0:
 
 - **Ports v2** — node-type port lists with `label` / `maxConnections` and per-node
   `node.ports` overrides; multiplicity is enforced in `addEdge` / `updateEdge`
@@ -130,17 +132,21 @@ load normally. Unknown types with no matching plugin fall back to
 `rounded-rect` and are reported in `editor.loadWarnings` on `load()`.
 See [recipes/plugin-node.vue](recipes/plugin-node.vue) for a complete example.
 
-Document migrators upgrade saved JSON within the same major version:
+Document migrators upgrade saved JSON within the same major version. The
+`1.3.0` → `1.4.0` step ships built-in (identity plus the version field — the
+1.4.0 fields are optional and additive); register your own steps for other
+transitions:
 
 ```js
-registerMigration('1.3.0', '1.4.0', (doc) => ({ ...doc, version: '1.4.0' }));
+registerMigration('1.4.0', '1.5.0', (doc) => ({ ...doc, version: '1.5.0' }));
 const { document, warnings } = migrateDocument(json); // never mutates the input
 editor.load(data, { migrate: true }); // runs the chain; unknown majors still throw first
 ```
 
 Default `load()` behavior is unchanged (`migrate: false` rejects unsupported
-versions before touching current work), and `toJSON()` still writes document
-version `1.3.0` byte-stably.
+versions before touching current work; `load()` accepts 1.1–1.4.0), and
+`toJSON()` writes document version `1.4.0` — default payloads byte-stable
+against 1.3.0 except the `version` field.
 
 ## Performance
 

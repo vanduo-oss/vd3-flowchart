@@ -1,7 +1,7 @@
 # flowchart Specification
 
 ## Purpose
-Flowchart editor with document format 1.3.0, Vue wrapper, keyboard editing,
+Flowchart editor with document format 1.4.0, Vue wrapper, keyboard editing,
 and `--vd-bg-*`-themed chrome on the package root.
 
 ## Requirements
@@ -30,49 +30,49 @@ use named exports only.
 - **THEN** `canUndo()` and `canRedo()` report correctly and the document
   returns to the post-add state
 
-### Requirement: flowchart serialization uses document format 1.3.0
+### Requirement: flowchart serialization uses document format 1.4.0
 
-`FLOWCHART_DOCUMENT_VERSION` SHALL be `'1.3.0'`. `toJSON()` SHALL write that
+`FLOWCHART_DOCUMENT_VERSION` SHALL be `'1.4.0'`. `toJSON()` SHALL write that
 version and the `{ version, viewport, nodes, edges }` shape. `collapsed: true`
 SHALL be written only on collapsed nodes. `VD_FLOWCHART_VERSION` MUST equal
 `package.json` `version`.
 
-#### Scenario: serialized documents carry version 1.3.0
+#### Scenario: serialized documents carry version 1.4.0
 
 - **GIVEN** any `VdFlowchartCore` instance
 - **WHEN** `toJSON()` is called
-- **THEN** `version` is exactly `'1.3.0'` and the document has `viewport`,
+- **THEN** `version` is exactly `'1.4.0'` and the document has `viewport`,
   `nodes`, and `edges`
 
 #### Scenario: older 1.x documents load
 
-- **GIVEN** an unversioned, numeric, shortened, 1.1, or 1.2.x document
+- **GIVEN** an unversioned, numeric, shortened, or any 1.x document from 1.1 through 1.4.0
 - **WHEN** it is passed to `load()` or the constructor
 - **THEN** nodes and edges keep their ids, positions, and connections, and
-  re-serializing emits `version: '1.3.0'`
+  re-serializing emits `version: '1.4.0'`
 
 #### Scenario: an oversized document is truncated
 
 - **GIVEN** a document with more than 10000 nodes or 10000 edges
 - **WHEN** it is loaded
 - **THEN** `load()` does not throw, excess entries are dropped, and the
-  emitted version is still `'1.3.0'`
+  emitted version is still `'1.4.0'`
 
 #### Scenario: an in-range document round-trips
 
 - **GIVEN** a document within the node and edge caps
 - **WHEN** it is loaded and `toJSON()` is called
-- **THEN** every node and edge round-trips and `version` is `'1.3.0'`
+- **THEN** every node and edge round-trips and `version` is `'1.4.0'`
 
 ### Requirement: future and malformed documents are rejected atomically
 
-`load()` MUST reject malformed JSON and document versions newer than 1.3.0
+`load()` MUST reject malformed JSON and document versions newer than 1.4.0
 before changing the active document, selection, or history.
 
 #### Scenario: future version
 
 - **GIVEN** an editor with existing work
-- **WHEN** a document whose version is `1.4.0` is loaded
+- **WHEN** a document whose version is `1.5.0` is loaded
 - **THEN** loading throws and the current document, selection, and history
   stay unchanged
 
@@ -106,21 +106,21 @@ through the `./css` export.
 
 ### Requirement: flowchart serialization test coverage
 
-Vitest SHALL pin `toJSON()` shape, `version === '1.3.0'`,
+Vitest SHALL pin `toJSON()` shape, `version === '1.4.0'`,
 `VD_FLOWCHART_VERSION === package.json version`, and a frozen 1.1 fixture.
 
-#### Scenario: toJSON emits document format 1.3.0
+#### Scenario: toJSON emits document format 1.4.0
 
 - **GIVEN** an editor with a node and an edge
 - **WHEN** `toJSON()` is called
-- **THEN** `version` is `'1.3.0'` and mutating the result does not change
+- **THEN** `version` is `'1.4.0'` and mutating the result does not change
   editor state
 
 #### Scenario: frozen 1.1 document loads
 
 - **GIVEN** `flowchart-doc-1.1.json`
 - **WHEN** it is passed to `load()`
-- **THEN** its nodes and edges survive and `toJSON()` emits `'1.3.0'`
+- **THEN** its nodes and edges survive and `toJSON()` emits `'1.4.0'`
 
 ### Requirement: flowchart history test coverage
 
@@ -359,7 +359,7 @@ Graph outline controls SHALL be labelled and MUST NOT connect a node to itself.
 
 Playwright SHALL mount the built `dist/index.js`, assert
 `VD_FLOWCHART_VERSION` equals the package version, assert
-`toJSON().version` is `'1.3.0'`, undo a committed add, and log zero console
+`toJSON().version` is `'1.4.0'`, undo a committed add, and log zero console
 errors.
 
 #### Scenario: built flowchart entry mounts in a real browser
@@ -503,17 +503,19 @@ no-op. The call MUST render once and emit viewport reason `viewport:fit-node`.
 - **THEN** the viewport MUST stay unchanged and the method MUST return the
   editor
 
-### Requirement: document format stays 1.3.0
+### Requirement: document format is 1.4.0 and upgrades 1.x documents
 
-This change MUST NOT change `FLOWCHART_DOCUMENT_VERSION`. Scale and node size
-MUST remain plain numbers. A 1.1, 1.2, or 1.3 document MUST round-trip to
-version `1.3.0`.
+`FLOWCHART_DOCUMENT_VERSION` SHALL be `'1.4.0'` (bumped from 1.3.0 at the
+2.0.0 release, with a built-in `1.3.0` -> `1.4.0` migrator). Scale and node
+size MUST remain plain numbers. A 1.1 through 1.4.0 document MUST round-trip
+to version `1.4.0`, and default node/edge payloads MUST stay byte-stable
+against 1.3.0 apart from the `version` field.
 
-#### Scenario: old fixture stays on 1.3.0
+#### Scenario: old fixture upgrades to 1.4.0
 
 - **GIVEN** the frozen `flowchart-doc-1.1.json` fixture
-- **WHEN** it is loaded by 1.6.1 and serialized
-- **THEN** `version` MUST be `'1.3.0'` and no package version MUST be written
+- **WHEN** it is loaded by 2.0.0 and serialized
+- **THEN** `version` MUST be `'1.4.0'` and no package version MUST be written
   into the document
 
 ### Requirement: coloring, layer ordering, align/distribute, stroke styles, locking, and SVG export
@@ -531,3 +533,247 @@ The editor SHALL support `FLOWCHART_COLOR_PRESETS` (`setNodeColor`, `setEdgeColo
 - **GIVEN** a diagram rendered under `[data-theme="dark"]` with a preset-colored node and an animated edge
 - **WHEN** `exportSvg({ background: 'theme' })` runs
 - **THEN** the exported SVG MUST resolve dark theme surface/palette colors and inline `@keyframes vd-flowchart-edge-flow` with a `prefers-reduced-motion` override
+
+### Requirement: public surface is invariant under the module split
+
+Splitting `src/core.js` into modules SHALL NOT change the `VdFlowchart` class
+name, any public method name, any event name, any `vd-flowchart-*` DOM class,
+or the document serialization. An introspection test SHALL pin the method and
+event lists.
+
+#### Scenario: all 1.6.1 tests pass unedited
+
+- **GIVEN** the module split applied
+- **WHEN** the full vitest and e2e suites run without test edits
+- **THEN** all tests pass and DOM class names are unchanged
+
+### Requirement: plugin registration API
+
+The core SHALL provide `registerNodeType`, `registerEdgeRoute`,
+`registerLayout`, `registerTool`, middleware via
+`editor.on('beforeChange' | 'afterRender' | 'beforeExport', fn)`, and a
+`plugins` array option on both the core constructor and the `VdFlowchart`
+component. Built-ins SHALL register through the same API.
+
+#### Scenario: a custom node type renders
+
+- **GIVEN** `registerNodeType({ type: 'hex', shape, ports, defaultSize })`
+- **WHEN** a document with a `hex` node loads
+- **THEN** the node renders with the custom shape and connectable ports
+
+#### Scenario: beforeChange can cancel a mutation
+
+- **GIVEN** a `beforeChange` listener returning `false` for reason `node:remove`
+- **WHEN** `removeNode()` is called
+- **THEN** the node is not removed and no `change` event fires
+
+### Requirement: clean-room toolbar icons
+
+All toolbar/palette icons SHALL be first-party 24×24 `currentColor` SVGs from
+`src/core/icons.js`; no third-party icon path data SHALL remain in the package.
+
+#### Scenario: dist contains no Phosphor path data
+
+- **GIVEN** the built dist
+- **WHEN** it is scanned for known Phosphor path signatures
+- **THEN** none are found
+
+### Requirement: document migrator registry
+
+The core SHALL export `registerMigration(from, to, fn)` and
+`migrateDocument(json)` returning `{ document, warnings }`.
+`load(data, { migrate: true })` SHALL run the registered migration chain within
+the same major version; unknown majors SHALL still be rejected before any
+mutation. Default `migrate: false` SHALL keep the 1.6.1 reject behavior.
+
+#### Scenario: 1.3.0 document loads with migrate on
+
+- **GIVEN** a 1.3.0 document and `FLOWCHART_DOCUMENT_VERSION` of a later 1.x
+- **WHEN** `load(doc, { migrate: true })` runs
+- **THEN** the document loads and a future `2.x` document is still rejected
+
+### Requirement: document format 1.4.0 with additive v2 fields
+
+At the 2.0.0 release `FLOWCHART_DOCUMENT_VERSION` is bumped `'1.3.0'` →
+`'1.4.0'` with a built-in `1.3.0` → `1.4.0` migrator (identity + version
+field; registered via `registerMigration`). The new optional fields
+(`node.parentId`, `node.ports`, `edge.points`) SHALL be accepted by `load()`
+and written by `toJSON()` only when non-default, so default documents
+serialize byte-identically to 1.3.0 apart from the `version` field.
+`load()` SHALL accept 1.1 through 1.4.0.
+
+#### Scenario: default document round-trips unchanged apart from the version field
+
+- **GIVEN** a 1.6.1-era default document
+- **WHEN** it is loaded and `toJSON()` is called
+- **THEN** the output equals the 1.3.0 serialization byte-for-byte except
+  `version` is `'1.4.0'`
+
+#### Scenario: extended fields round-trip under 1.4.0
+
+- **GIVEN** a 1.4.0 document that sets `node.parentId`, `node.ports`, or `edge.points`
+  (fixture `tests/fixtures/flowchart-doc-1.4.json`; the 1.3.0-extended fixture
+  also still loads)
+- **WHEN** it is loaded and `toJSON()` is called
+- **THEN** `version` is `'1.4.0'` and the fields survive the round-trip;
+  a document without them serializes without the fields
+
+### Requirement: ports v2 with multiplicity
+
+Node types SHALL declare port lists; documents MAY override per node via
+`node.ports`. `addEdge`/`updateEdge` SHALL enforce `maxConnections` per port.
+Without custom ports, the four side ports SHALL behave exactly as in 1.6.1.
+
+#### Scenario: full port rejects a second edge
+
+- **GIVEN** a node type whose port has `maxConnections: 1` and one existing edge
+- **WHEN** a second edge targets the same port
+- **THEN** the edge is rejected and the `connect` event carries an error
+
+### Requirement: draggable edge waypoints
+
+`edge.points` SHALL render as draggable handles when the edge is selected;
+dragging updates the point, double-click inserts, alt-drag deletes. All route
+styles SHALL pass through waypoints. Points serialize rounded to 2 decimals.
+
+#### Scenario: waypoint drag reroutes the edge
+
+- **GIVEN** a selected edge with two points
+- **WHEN** one point is dragged 100 units right
+- **THEN** the path bends through the new position and `toJSON()` persists it
+
+### Requirement: obstacle-aware routing and new route styles
+
+Orthogonal routing SHALL avoid all node rects, not only the endpoints.
+`FLOWCHART_EDGE_ROUTES` SHALL additionally include `'step'` and `'bus'`.
+
+#### Scenario: orthogonal edge never crosses a third node
+
+- **GIVEN** nodes A → C with node B between them
+- **WHEN** the edge renders with route `orthogonal`
+- **THEN** no segment of the edge intersects B's rect
+
+### Requirement: containers and swimlanes
+
+`node.parentId` SHALL render the parent as a lane behind its children,
+auto-sized to the children bbox plus padding, with header label, collapse, and
+lock support. Child drags SHALL be clamped inside the parent.
+
+#### Scenario: moving a child grows the parent
+
+- **GIVEN** a container with one child
+- **WHEN** the child is dragged beyond the parent's current edge
+- **THEN** the parent rect grows to contain the child plus padding
+
+### Requirement: mermaid and DOT import, mermaid export
+
+`importMermaid(text)` SHALL parse the `graph LR/TD/BT/RL` subset (nodes,
+labeled edges, subgraphs as containers) and `importDot(text)` a DOT subset;
+`toMermaid()` SHALL emit that subset. Parse errors SHALL throw with a line
+number before any document mutation.
+
+#### Scenario: mermaid import builds a document
+
+- **GIVEN** `graph LR; A[Start] --> B{Decision}; B -->|yes| C[End]`
+- **WHEN** `importMermaid` runs
+- **THEN** the document has 3 nodes and 2 edges with labels `yes` and empty
+
+### Requirement: system clipboard integration
+
+Copy/paste SHALL use `navigator.clipboard` with MIME
+`application/vnd.vd3-flowchart+json` when available, falling back to the
+internal in-memory clipboard (1.6.1 behavior) otherwise and in readonly mode.
+
+#### Scenario: paste accepts the custom MIME
+
+- **GIVEN** a copied selection on the system clipboard
+- **WHEN** `pasteClipboard()` runs in a fresh page
+- **THEN** the nodes paste with remapped ids
+
+### Requirement: PNG export and print
+
+`exportPng({ scale, background })` SHALL resolve a PNG data URL from
+`exportSvg()` via canvas; `print()` SHALL open a print window with the SVG and
+`@media print` styles.
+
+#### Scenario: exported PNG is not blank
+
+- **GIVEN** a rendered diagram in a browser
+- **WHEN** `await exportPng()` resolves
+- **THEN** the decoded image contains the node fills
+
+### Requirement: BPMN stencil subpath
+
+The `./bpmn` subpath export SHALL register BPMN task/gateway/event/pool shapes
+via `registerNodeType` and provide BPMN XML import/export for the common subset,
+with no new runtime dependencies.
+
+#### Scenario: BPMN task renders as a rounded rect with a corner glyph
+
+- **GIVEN** `import { installBpmn } from '@vanduo-oss/vd3-flowchart/bpmn'` applied
+- **WHEN** a doc with a `bpmn:task` node loads
+- **THEN** the node renders the BPMN task shape and is connectable
+
+### Requirement: collaboration provider seam
+
+`attachProvider({ applyRemote, broadcast, onPresence })` SHALL wire remote
+documents through `load()` and render presence cursors in the overlay layer.
+The optional `./yjs` subpath SHALL bind a Y.Doc via dynamic import only.
+
+#### Scenario: remote change applies silently
+
+- **GIVEN** an attached provider
+- **WHEN** `provider.applyRemote(doc)` is invoked with a valid document
+- **THEN** the editor shows the remote document without adding a history entry
+
+### Requirement: viewport culling is render-only
+
+Rendering SHALL create DOM only for nodes/edges intersecting the viewport
+(plus padding). The model, `toJSON()`, the graph outline, minimap, keyboard
+navigation, and `exportSvg()` (default scope `'all'`) SHALL always cover the
+full graph.
+
+#### Scenario: off-screen node has no DOM but stays in the document
+
+- **GIVEN** a 10k-node document zoomed to a small region
+- **WHEN** the scene renders
+- **THEN** only viewport-intersecting nodes have DOM nodes, `toJSON()` still
+  returns all 10k, and panning there renders the node
+
+### Requirement: batched rendering
+
+Mutations SHALL schedule at most one scene render per animation frame;
+`getHiddenNodeIds()` SHALL be cached per mutation epoch. Where rAF is
+unavailable (jsdom/SSR), rendering SHALL stay synchronous (1.6.1 behavior).
+
+#### Scenario: ten rapid nudges cause one render
+
+- **GIVEN** a node and `requestAnimationFrame` available
+- **WHEN** `nudgeNode` is called ten times in one tick
+- **THEN** the scene re-renders once
+
+### Requirement: optional worker layout
+
+With `layoutInWorker: true` and Workers available, `computeLayout` SHALL run in
+`dist/layout-worker.js` and resolve via `layoutAsync()`. Without Workers, layout
+SHALL fall back to synchronous execution (default, unchanged).
+
+#### Scenario: worker layout returns the same positions as sync
+
+- **GIVEN** a seeded document and `layoutInWorker: true`
+- **WHEN** `await layoutAsync('tree')` and sync `computeLayout(doc, 'tree')` run
+- **THEN** both return identical coordinates
+
+### Requirement: performance budgets are gated in e2e
+
+`tests/e2e/perf.spec.ts` SHALL measure initial render, label-edit, pan frame
+time, and undo at 1k/5k/10k nodes (5-trial median) and fail when medians exceed
+budgets; `scripts/check-size.mjs` SHALL enforce gzip budgets in
+`release:check`.
+
+#### Scenario: 10k nodes meet the edit budget
+
+- **GIVEN** a 10k-node document in Chromium against built dist
+- **WHEN** the perf spec runs
+- **THEN** the median label-edit latency is under the budget (120 ms) and the
+  measured numbers are recorded in SKILL.md

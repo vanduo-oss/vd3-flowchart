@@ -35,9 +35,9 @@ export const EDGE_STROKE_PRESETS = [
   { id: 'bold', label: 'Bold', width: 3.5 },
 ];
 
-export const VD_FLOWCHART_VERSION = '1.6.1';
+export const VD_FLOWCHART_VERSION = '2.0.0';
 
-export const FLOWCHART_DOCUMENT_VERSION = '1.3.0';
+export const FLOWCHART_DOCUMENT_VERSION = '1.4.0';
 
 export const FLOWCHART_NODE_TYPES = [
   'rounded-rect',
@@ -602,6 +602,12 @@ export function migrateDocument(json) {
   return { document, warnings };
 }
 
+// Built-in migrator for the 2.0.0 release: the document format moves
+// 1.3.0 -> 1.4.0. The 1.4.0 fields (node.parentId, node.ports, edge.points)
+// are optional and additive — normalizeDocument() upgrades them anyway — so
+// the step is identity plus the version field.
+registerMigration('1.3.0', '1.4.0', (doc) => ({ ...doc, version: '1.4.0' }));
+
 const PLUGIN_API = {
   registerNodeType,
   registerEdgeRoute,
@@ -734,7 +740,7 @@ export function normalizeNode(rawNode, index, usedIds, sizeBounds, warnings) {
     text: rawNode?.text == null ? spec.text : String(rawNode.text),
     data: isPlainObject(rawNode?.data) ? deepClone(rawNode.data) : {},
   };
-  // Written only when true / non-default so unstyled nodes serialize identically to format 1.2.0 / 1.3.0.
+  // Written only when true / non-default so unstyled nodes serialize identically to format 1.2.0 / 1.3.0 / 1.4.0.
   if (rawNode?.collapsed === true) node.collapsed = true;
   const color = normalizeColorPreset(rawNode?.color ?? rawNode?.data?.color);
   if (color) node.color = color;
@@ -745,7 +751,7 @@ export function normalizeNode(rawNode, index, usedIds, sizeBounds, warnings) {
   const textColor = sanitizeCssColor(rawNode?.textColor ?? rawNode?.data?.textColor);
   if (textColor) node.textColor = textColor;
   if (rawNode?.locked === true || rawNode?.data?.locked === true) node.locked = true;
-  // Format extension (written only when non-default, doc version stays 1.3.0):
+  // Format extension (written only when non-default; document format 1.4.0):
   // containers/swimlanes reference their parent; ports v2 overrides the
   // type's port list per instance.
   const parentId = sanitizeId(rawNode?.parentId ?? rawNode?.data?.parentId);

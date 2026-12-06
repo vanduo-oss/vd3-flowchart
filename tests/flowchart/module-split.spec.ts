@@ -257,9 +257,9 @@ describe('module split — public surface is invariant', () => {
     document.body.replaceChildren();
   });
 
-  it('keeps the version pins at 1.6.1 / 1.3.0', () => {
-    expect(VD_FLOWCHART_VERSION).toBe('1.6.1');
-    expect(FLOWCHART_DOCUMENT_VERSION).toBe('1.3.0');
+  it('keeps the version pins at 2.0.0 / 1.4.0', () => {
+    expect(VD_FLOWCHART_VERSION).toBe('2.0.0');
+    expect(FLOWCHART_DOCUMENT_VERSION).toBe('1.4.0');
   });
 });
 

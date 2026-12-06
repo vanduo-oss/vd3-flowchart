@@ -2,28 +2,30 @@
 
 ## ADDED Requirements
 
-### Requirement: document format stays 1.3.0; v2 fields are additive under it
+### Requirement: document format 1.4.0 with additive v2 fields
 
-Decision recorded in this change: `FLOWCHART_DOCUMENT_VERSION` REMAINS
-`'1.3.0'` — the 1.3.0 → 1.4.0 bump, the versioned 1.4.0 fixture, and the spec
-pins that reject `"version": "1.4.0"` on load all belong to the deferred
-release task. The new optional fields (`node.parentId`, `node.ports`,
-`edge.points`) SHALL be accepted by `load()` and written by `toJSON()` only
-when non-default, so default documents serialize byte-identically to 1.3.0.
-`load()` SHALL accept 1.1 through 1.3.0.
+At the 2.0.0 release `FLOWCHART_DOCUMENT_VERSION` is bumped `'1.3.0'` →
+`'1.4.0'` with a built-in `1.3.0` → `1.4.0` migrator (identity + version
+field; registered via `registerMigration`). The new optional fields
+(`node.parentId`, `node.ports`, `edge.points`) SHALL be accepted by `load()`
+and written by `toJSON()` only when non-default, so default documents
+serialize byte-identically to 1.3.0 apart from the `version` field.
+`load()` SHALL accept 1.1 through 1.4.0.
 
-#### Scenario: default document round-trips unchanged
+#### Scenario: default document round-trips unchanged apart from the version field
 
 - **GIVEN** a 1.6.1-era default document
-- **WHEN** it is loaded and `toJSON()` is called under this change
-- **THEN** the output equals the 1.3.0 serialization byte-for-byte
-
-#### Scenario: extended fields round-trip under 1.3.0
-
-- **GIVEN** a 1.3.0 document that sets `node.parentId`, `node.ports`, or `edge.points`
-  (fixture `tests/fixtures/flowchart-doc-1.3-extended.json`)
 - **WHEN** it is loaded and `toJSON()` is called
-- **THEN** `version` stays `'1.3.0'` and the fields survive the round-trip;
+- **THEN** the output equals the 1.3.0 serialization byte-for-byte except
+  `version` is `'1.4.0'`
+
+#### Scenario: extended fields round-trip under 1.4.0
+
+- **GIVEN** a 1.4.0 document that sets `node.parentId`, `node.ports`, or `edge.points`
+  (fixture `tests/fixtures/flowchart-doc-1.4.json`; the 1.3.0-extended fixture
+  also still loads)
+- **WHEN** it is loaded and `toJSON()` is called
+- **THEN** `version` is `'1.4.0'` and the fields survive the round-trip;
   a document without them serializes without the fields
 
 ### Requirement: ports v2 with multiplicity

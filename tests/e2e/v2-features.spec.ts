@@ -57,7 +57,7 @@ test.describe('v2 features — built dist entries', () => {
     await expect(page.locator('#flowchart .vd-flowchart-edge-path')).toHaveCount(2);
 
     const doc = await page.evaluate(() => (window as unknown as V2Window).editor.toJSON());
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
     const lane = doc.nodes.find(
       (n) => n.parentId === undefined && doc.nodes.some((k) => k.parentId === n.id),
     );

@@ -3,7 +3,7 @@ import { expect, test, type ConsoleMessage } from '@playwright/test';
 // Real-browser packaging smoke: the fixture imports the BUILT dist ESM entry
 // (/dist/index.js, with `vue` resolved locally via an import map) and mounts
 // the framework-agnostic flowchart core with a seeded document. Asserts host
-// shell, VD_FLOWCHART_VERSION 1.6.1, seeded nodes, toJSON().version 1.3.0, undo, and zero console
+// shell, VD_FLOWCHART_VERSION 2.0.0, seeded nodes, toJSON().version 1.4.0, undo, and zero console
 // errors.
 
 interface FlowchartWindow {
@@ -37,14 +37,14 @@ test.describe('flowchart smoke — built dist entry mounts the editor', () => {
     const version = await page.evaluate(
       () => (window as unknown as FlowchartWindow).flowchartVersion,
     );
-    expect(version).toBe('1.6.1');
+    expect(version).toBe('2.0.0');
   });
 
-  test('renders seeded nodes and serializes version 1.3.0', async ({ page }) => {
+  test('renders seeded nodes and serializes version 1.4.0', async ({ page }) => {
     await expect(page.locator('#flowchart .vd-flowchart-node')).toHaveCount(2);
 
     const doc = await page.evaluate(() => (window as unknown as FlowchartWindow).toJSON());
-    expect(doc.version).toBe('1.3.0');
+    expect(doc.version).toBe('1.4.0');
     expect(doc.nodes).toHaveLength(2);
     expect(doc.edges).toHaveLength(1);
   });

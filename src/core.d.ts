@@ -55,7 +55,7 @@ export interface FlowchartNode {
   height: number;
   text: string;
   data: Record<string, unknown>;
-  /** Present (and true) only on collapsed nodes; document format 1.3.0. */
+  /** Present (and true) only on collapsed nodes; document format 1.4.0. */
   collapsed?: true;
   /** Named theme-adaptive color preset (omitted when `'default'`). */
   color?: Exclude<FlowchartColorPreset, 'default'>;

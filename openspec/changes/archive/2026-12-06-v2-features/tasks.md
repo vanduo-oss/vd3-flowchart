@@ -9,6 +9,6 @@
 - [x] `./bpmn` subpath: stencil plugin + BPMN XML subset in/out; build entry + isolation; tests
 - [x] Collaboration: attachProvider seam + presence layer + tests; `./yjs` optional subpath plugin (dynamic import, peerDependenciesMeta) + type tests
 - [x] UX: snapToGrid, grid lines toggle, zoomToSelection, find/highlight, markHistory, canConnect, theme prop, labels i18n — each with tests
-- [ ] Doc version (RELEASE TASK, deferred): FLOWCHART_DOCUMENT_VERSION 1.4.0 + versioned 1.4.0 fixture + spec pins that reject 1.4.0 today; load accepts 1.1–1.4.0; byte-stable default serialization pinned. Decision recorded in this change: version stays 1.3.0 here and the new optional fields (parentId/ports/points) already load/serialize under 1.3.0.
+- [x] Doc version (RELEASE TASK, done in 2.0.0): FLOWCHART_DOCUMENT_VERSION 1.4.0 + versioned 1.4.0 fixture (tests/fixtures/flowchart-doc-1.4.json) + built-in 1.3.0→1.4.0 migrator; load accepts 1.1–1.4.0; default serialization byte-stable except the version field. (Interim decision while on the 1.6.1 line: version stayed 1.3.0 and the optional fields parentId/ports/points already loaded/serialized under 1.3.0; the bump landed at release.)
 - [x] In-repo docs: README/SKILL/CHANGELOG + recipes (mermaid import, bpmn, collab provider, custom ports/waypoints)
 - [x] Gates: full `pnpm run release:check` green; size budget for new subpaths
